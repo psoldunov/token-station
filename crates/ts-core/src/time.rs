@@ -1,6 +1,6 @@
 //! Timestamp helpers for the loosely typed JSON the CLIs emit.
 
-use chrono::DateTime;
+use jiff::Timestamp;
 use serde_json::Value;
 
 /// Epoch values above this are treated as milliseconds.
@@ -27,8 +27,8 @@ pub fn parse_timestamp(value: &Value) -> Option<i64> {
 /// Parse an RFC 3339 string or a numeric string.
 pub fn parse_timestamp_str(s: &str) -> Option<i64> {
     let s = s.trim();
-    if let Ok(dt) = DateTime::parse_from_rfc3339(s) {
-        return Some(dt.timestamp());
+    if let Ok(timestamp) = s.parse::<Timestamp>() {
+        return Some(timestamp.as_second());
     }
     s.parse::<i64>().ok().map(normalize_epoch)
 }

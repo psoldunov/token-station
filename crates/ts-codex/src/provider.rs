@@ -7,7 +7,8 @@ use std::sync::RwLock as StdRwLock;
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
-use chrono::{DateTime, Local, Utc};
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
 use tokio::sync::Mutex as TokioMutex;
 use ts_core::config::{CodexConfig, CodexProcessMode};
 use ts_core::discovery::expand_tilde;
@@ -417,8 +418,8 @@ impl Provider for CodexProvider {
         let tokens = if ledger.is_empty() {
             None
         } else {
-            let now_dt = DateTime::<Utc>::from_timestamp(now, 0).unwrap_or_else(Utc::now);
-            Some(ledger.report(now_dt, &Local, &pricing))
+            let now_ts = Timestamp::from_second(now).unwrap_or_else(|_| Timestamp::now());
+            Some(ledger.report(now_ts, &TimeZone::system(), &pricing))
         };
         ProviderSnapshot {
             id: ProviderId::Codex,
@@ -791,8 +792,8 @@ impl CodexProvider {
             Ok(v) => match serde_json::from_value::<UsageReadResult>(v) {
                 Ok(usage) => Ok(Some(map_account_tokens(
                     &usage,
-                    DateTime::<Utc>::from_timestamp(now, 0).unwrap_or_else(Utc::now),
-                    &Local,
+                    Timestamp::from_second(now).unwrap_or_else(|_| Timestamp::now()),
+                    &TimeZone::system(),
                 ))),
                 Err(e) => {
                     tracing::debug!(error = %e, "account/usage/read response shape unrecognized");

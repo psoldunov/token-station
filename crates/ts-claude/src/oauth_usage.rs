@@ -357,15 +357,22 @@ pub async fn fetch(
     }
 }
 
+/// `strptime` format of an HTTP-date `Retry-After` value.
+const HTTP_DATE_FORMAT: &str = "%a, %d %b %Y %H:%M:%S GMT";
+
+/// Parses a `Retry-After` header value into seconds to wait.
+///
+/// `value` is either whole seconds or an HTTP-date; `now` is the current Unix
+/// time in seconds. Returns `None` when `value` is neither, and `0` for an
+/// HTTP-date already in the past.
 fn parse_retry_after_secs(value: &str, now: i64) -> Option<u64> {
     let trimmed = value.trim();
     if let Ok(secs) = trimmed.parse::<u64>() {
         return Some(secs);
     }
-    let fmt = "%a, %d %b %Y %H:%M:%S GMT";
-    chrono::NaiveDateTime::parse_from_str(trimmed, fmt)
-        .ok()
-        .map(|naive| u64::try_from(naive.and_utc().timestamp() - now).unwrap_or(0))
+    let datetime = jiff::civil::DateTime::strptime(HTTP_DATE_FORMAT, trimmed).ok()?;
+    let retry_at = jiff::tz::TimeZone::UTC.to_timestamp(datetime).ok()?;
+    Some(u64::try_from(retry_at.as_second() - now).unwrap_or(0))
 }
 
 #[cfg(test)]
