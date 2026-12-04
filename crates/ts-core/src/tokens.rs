@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use jiff::civil::Date;
-use jiff::tz::TimeZone;
+use jiff::tz::{AmbiguousOffset, TimeZone};
 use jiff::{Timestamp, ToSpan};
 
 use crate::pricing::Pricing;
@@ -193,12 +193,22 @@ fn totals<'a>(events: impl Iterator<Item = &'a TokenEvent>, pricing: &Pricing) -
 /// Unix seconds of the first instant of `date` in `tz`.
 ///
 /// When midnight does not exist in `tz` (a DST gap), the day starts at the
-/// first instant after the gap. If `tz` cannot place the date at all, midnight
-/// UTC is used.
+/// transition that opened the gap: the first instant whose local date is
+/// `date`, even when the gap began before midnight. If `tz` cannot place the
+/// date at all, midnight UTC is used.
 pub fn local_day_start(tz: &TimeZone, date: Date) -> i64 {
     let midnight = date.at(0, 0, 0, 0);
-    tz.to_timestamp(midnight)
-        .or_else(|_| TimeZone::UTC.to_timestamp(midnight))
+    let ambiguous = tz.to_ambiguous_timestamp(midnight);
+    let start = match ambiguous.offset() {
+        AmbiguousOffset::Gap { after, .. } => after
+            .to_timestamp(midnight)
+            .ok()
+            .and_then(|before_gap| tz.following(before_gap).next())
+            .map(|transition| transition.timestamp()),
+        _ => ambiguous.compatible().ok(),
+    };
+    start
+        .or_else(|| TimeZone::UTC.to_timestamp(midnight).ok())
         .map_or(0, Timestamp::as_second)
 }
 
@@ -314,6 +324,14 @@ mod tests {
         let start = local_day_start(&santiago, jiff::civil::date(2026, 9, 6));
         let after_gap: Timestamp = "2026-09-06T04:00:00Z".parse().unwrap();
         assert_eq!(start, after_gap.as_second());
+    }
+
+    #[test]
+    fn a_gap_that_opens_before_midnight_starts_the_day_at_its_transition() {
+        let tz = TimeZone::posix("EST5EDT,M3.2.6/23:30,M11.1.0/2").unwrap();
+        let start = local_day_start(&tz, jiff::civil::date(2026, 3, 15));
+        let transition: Timestamp = "2026-03-15T04:30:00Z".parse().unwrap();
+        assert_eq!(start, transition.as_second());
     }
 
     #[test]
