@@ -81,9 +81,8 @@ seconds) once the first response has come back; Ultra has no `five_hour`.
 `token-station statusline [--wrap CMD]` forwards it to the daemon
 (`IngestClaudeStatusline`) and passes stdin on to the wrapped command, so an existing
 statusline keeps rendering. For each window, whichever observation is newer wins,
-statusline or endpoint. A payload with any window replaces both statusline windows the
-daemon holds, and an endpoint reading newer than a statusline window that leaves the
-window out drops it, so a plan that loses its 5-hour limit loses the Session row.
+statusline or endpoint. The Session row shows only while the newest reading from
+either source has one, so a plan that loses its 5-hour limit loses the row.
 
 ### Tokens
 

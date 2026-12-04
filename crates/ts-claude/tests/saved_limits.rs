@@ -160,6 +160,16 @@ async fn a_sign_in_on_another_plan_drops_the_restored_backoff() {
 }
 
 #[tokio::test]
+async fn a_reading_saved_under_an_old_plan_name_shows_the_current_one() {
+    let (mut saved, server, fixture) = saved_after(usage_ok()).await;
+    saved["plan"] = json!("Max 20x");
+
+    let now = unix_now();
+    let snap = restarted_with(saved, &server, &fixture, now).snapshot(now);
+    assert_eq!(snap.plan.as_deref(), Some("Ultra"));
+}
+
+#[tokio::test]
 async fn a_reading_older_than_a_week_is_dropped() {
     let (saved, server, fixture) = saved_after(usage_ok()).await;
 

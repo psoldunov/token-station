@@ -56,15 +56,22 @@ struct IoProbe {
     projects: Vec<PathBuf>,
 }
 
-/// Read the facts [`IoCache`] holds. Blocking.
+/// Reads the facts [`IoCache`] holds from where `probe` points, judging the
+/// sign-in's expiry at `now`. Blocking.
+///
+/// The credentials take one read, not a stat and then a read: on macOS the
+/// sign-in is in the Keychain, where "is it there" is the same subprocess as
+/// "what is it".
 fn probe_io(probe: &IoProbe, now: i64) -> IoCache {
-    // One read, not a stat and then a read: on macOS the sign-in is in the
-    // Keychain, where "is it there" is the same subprocess as "what is it".
     let loaded = probe.credentials.load();
     IoCache {
         claude_binary_found: probe.binary_found,
         credentials_file_exists: !matches!(loaded, Err(CredentialsError::NotFound)),
         credentials_expired: loaded.as_ref().is_ok_and(|c| c.expired(now)),
+        plan: loaded
+            .as_ref()
+            .ok()
+            .map(|c| labels::plan_label(&c.rate_limit_tier, &c.subscription_type)),
         plan_fingerprint: loaded.ok().map(|c| c.plan_fingerprint()),
         projects_dir_exists: probe.projects.iter().any(|p| p.exists()),
     }
@@ -83,6 +90,8 @@ struct IoCache {
     /// Whether the credentials on disk are expired, independent of whether
     /// we still have window data from another source.
     credentials_expired: bool,
+    /// The plan label of the sign-in, when it could be read.
+    plan: Option<String>,
     /// The plan of the sign-in, when it could be read.
     plan_fingerprint: Option<String>,
     projects_dir_exists: bool,
@@ -641,9 +650,15 @@ impl Provider for ClaudeProvider {
         *guard = ledger.with_events(events).pruned(cutoff);
     }
 
+    /// What to show for Claude at `now`, built from what the refreshes left
+    /// behind, without any IO: `io` is refreshed by `refresh_limits` and
+    /// `refresh_tokens`.
+    ///
+    /// The locks are taken in the fixed order the field comment on
+    /// [`ClaudeProvider`] gives. The plan shows only with a reading, labelled
+    /// from the sign-in as it is now when that could be read, so a reading
+    /// saved under an older label does not bring the old name back.
     fn snapshot(&self, now: i64) -> ProviderSnapshot {
-        // Fixed lock order (see the field comment on `ClaudeProvider`): never
-        // acquire these in a different order elsewhere.
         let limits = self
             .limits
             .read()
@@ -677,7 +692,6 @@ impl Provider for ClaudeProvider {
             .last_endpoint_success_at
             .is_some_and(|t| now - t < state::RATE_LIMIT_GRACE_SECS);
 
-        // No IO here: `io` is refreshed by `refresh_limits`/`refresh_tokens`.
         let credentials_expired_with_no_data =
             io.credentials_file_exists && !has_window_data && io.credentials_expired;
 
@@ -695,7 +709,10 @@ impl Provider for ClaudeProvider {
 
         let mut snap = ProviderSnapshot::empty(ProviderId::Claude, provider_state);
         snap.message = message;
-        snap.plan.clone_from(&obs.plan);
+        snap.plan = obs
+            .plan
+            .as_ref()
+            .map(|held| io.plan.clone().unwrap_or_else(|| held.clone()));
         snap.windows = windows;
         snap.credits.clone_from(&obs.credits);
         snap.breakdown.clone_from(&obs.breakdown);
@@ -735,27 +752,23 @@ impl Provider for ClaudeProvider {
         )
     }
 
-    /// Takes in one Claude Code statusline `payload` observed at `now`.
-    ///
-    /// A payload that reports any plan window replaces both held statusline
-    /// windows, so one without `five_hour`, as Ultra sends, also drops the
-    /// session window an earlier payload left. One reporting none changes
-    /// nothing. Errors with [`IngestError::Invalid`] when it is not JSON.
     fn ingest(&self, payload: Ingest, now: i64) -> Result<(), IngestError> {
         let Ingest::ClaudeStatusline(json) = payload;
         match statusline::parse(&json, now) {
-            Ok(Some(observation))
-                if observation.session.is_some() || observation.weekly_all.is_some() =>
-            {
+            Ok(Some(observation)) => {
                 let mut obs = self
                     .observations
                     .write()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
-                obs.statusline_session = observation.session;
-                obs.statusline_weekly_all = observation.weekly_all;
+                if let Some(w) = observation.session {
+                    obs.statusline_session = Some(w);
+                }
+                if let Some(w) = observation.weekly_all {
+                    obs.statusline_weekly_all = Some(w);
+                }
                 Ok(())
             }
-            Ok(_) => Ok(()),
+            Ok(None) => Ok(()),
             Err(e) => Err(IngestError::Invalid(e)),
         }
     }

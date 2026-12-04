@@ -6,11 +6,11 @@
 ///
 /// The tier wins where it names a plan the type does not:
 /// `default_claude_max_5x` + `max` reads `"Max 5x"`. Max 20x is sold as Ultra
-/// now, so its tier, `default_claude_max_20x`, reads `"Ultra"`, as does any
-/// tier ending in `ultra`. Returns `"Unknown"` when both are empty.
+/// now, so its tier, `default_claude_max_20x`, reads `"Ultra"`. Returns
+/// `"Unknown"` when both are empty.
 pub fn plan_label(rate_limit_tier: &str, subscription_type: &str) -> String {
     let tier = rate_limit_tier.to_ascii_lowercase();
-    if tier.ends_with("max_20x") || tier.ends_with("ultra") {
+    if tier.ends_with("max_20x") {
         return "Ultra".to_string();
     }
     if tier.ends_with("max_5x") {
@@ -52,12 +52,6 @@ mod tests {
     #[test]
     fn max_20x_tier_is_ultra() {
         assert_eq!(plan_label("default_claude_max_20x", "max"), "Ultra");
-    }
-
-    #[test]
-    fn ultra_tier_and_subscription() {
-        assert_eq!(plan_label("default_claude_ultra", "max"), "Ultra");
-        assert_eq!(plan_label("", "ultra"), "Ultra");
     }
 
     #[test]
