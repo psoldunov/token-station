@@ -706,12 +706,13 @@ impl Provider for ClaudeProvider {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if !ledger.is_empty() {
-            let now_dt = chrono::DateTime::from_timestamp(now, 0).unwrap_or_else(chrono::Utc::now);
+            let now_ts =
+                jiff::Timestamp::from_second(now).unwrap_or_else(|_| jiff::Timestamp::now());
             let pricing = self
                 .pricing
                 .read()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            snap.tokens = Some(ledger.report(now_dt, &chrono::Local, &pricing));
+            snap.tokens = Some(ledger.report(now_ts, &jiff::tz::TimeZone::system(), &pricing));
         }
         snap
     }
