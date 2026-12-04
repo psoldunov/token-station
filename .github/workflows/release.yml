@@ -115,8 +115,7 @@ jobs:
           persist-credentials: false
       - name: Rust toolchain
         run: |
-          rustup toolchain install stable --profile minimal --component clippy
-          rustup default stable
+          rustup toolchain install
           rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - name: Install SwiftLint and Periphery
         run: brew install swiftlint periphery
