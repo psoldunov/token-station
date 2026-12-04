@@ -9,7 +9,6 @@
 use serde::{Deserialize, Serialize};
 use ts_core::snapshot::{BreakdownRow, Credits, UsageWindow};
 
-use crate::credentials::plan_label_of;
 use crate::provider::Observations;
 use crate::state::{self, LastOutcome, LimitsState, MAX_RETRY_AFTER_SECS};
 
@@ -147,9 +146,8 @@ impl SavedLimits {
     /// `self` cut to what is still believable at `now`, as
     /// [`SavedLimits::restore`] describes.
     ///
-    /// The plan label is worked out again from the saved fingerprint, so a
-    /// reading an older daemon saved as "Max 20x" comes back as "Ultra". A
-    /// file with no fingerprint keeps the label it has.
+    /// A reading an older daemon saved under "Max 20x", the plan Claude sells
+    /// as Ultra now, comes back as "Ultra".
     fn believable_at(self, now: i64) -> SavedLimits {
         let last_endpoint_success_at = self.last_endpoint_success_at.map(|t| t.min(now));
         let reading_is_current = last_endpoint_success_at.is_some_and(|t| is_recent(t, now));
@@ -162,11 +160,12 @@ impl SavedLimits {
                     .collect(),
                 credits: self.credits,
                 breakdown: self.breakdown,
-                plan: self.plan.map(|saved| {
-                    self.plan_fingerprint
-                        .as_deref()
-                        .and_then(plan_label_of)
-                        .unwrap_or(saved)
+                plan: self.plan.map(|plan| {
+                    if plan == "Max 20x" {
+                        "Ultra".to_string()
+                    } else {
+                        plan
+                    }
                 }),
                 at: last_endpoint_success_at,
             }
@@ -262,7 +261,7 @@ mod tests {
             version: SAVED_VERSION,
             endpoint_windows: vec![window("session", NOW - 60)],
             statusline_session: Some(window("session", NOW - 30)),
-            plan: Some("Max 20x".to_string()),
+            plan: Some("Ultra".to_string()),
             last_endpoint_success_at: Some(NOW - 60),
             last_attempt_at: Some(NOW - 60),
             backoff_until: Some(NOW + 600),
