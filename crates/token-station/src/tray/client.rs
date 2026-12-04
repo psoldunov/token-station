@@ -42,9 +42,7 @@ fn parse(json: &str) -> Option<Box<Snapshot>> {
 async fn fetch(connection: &zbus::Connection) -> Option<Box<Snapshot>> {
     let proxy = zbus::fdo::PropertiesProxy::builder(connection)
         .destination(BUS_NAME)
-        .ok()?
         .path(OBJECT_PATH)
-        .ok()?
         .build()
         .await
         .ok()?;

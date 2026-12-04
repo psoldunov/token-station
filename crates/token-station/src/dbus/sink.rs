@@ -3,8 +3,7 @@
 
 use async_trait::async_trait;
 use std::collections::HashMap;
-use zbus::Connection;
-use zbus::zvariant::Value;
+use zbus::{Connection, Variant};
 
 use crate::dbus::{INTERFACE_NAME, OBJECT_PATH};
 use crate::publish::SnapshotSink;
@@ -24,10 +23,11 @@ impl PropertiesSink {
 
 #[async_trait]
 impl SnapshotSink for PropertiesSink {
+    /// Broadcast the snapshot JSON and its revision as changed D-Bus properties.
     async fn snapshot_changed(&self, revision: u64, json: &str) {
-        let changed: HashMap<&str, Value<'_>> = HashMap::from([
-            ("Snapshot", Value::from(json)),
-            ("Revision", Value::from(revision)),
+        let changed: HashMap<&str, Variant<'_>> = HashMap::from([
+            ("Snapshot", Variant::from(json)),
+            ("Revision", Variant::from(revision)),
         ]);
         let invalidated: Vec<&str> = Vec::new();
         let body = (INTERFACE_NAME, changed, invalidated);

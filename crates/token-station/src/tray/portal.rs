@@ -6,7 +6,7 @@
 //! through them. A missing portal is not an error: the tray keeps the documented
 //! default of dark bars on a light panel.
 
-use zbus::zvariant::Value;
+use zbus::Variant;
 
 use crate::tray::palette::ColorScheme;
 
@@ -19,29 +19,34 @@ pub const COLOR_SCHEME: &str = "color-scheme";
 #[zbus::proxy(
     interface = "org.freedesktop.portal.Settings",
     default_service = "org.freedesktop.portal.Desktop",
-    default_path = "/org/freedesktop/portal/desktop",
-    gen_blocking = false
+    default_path = "/org/freedesktop/portal/desktop"
 )]
 pub trait Settings {
-    fn read(&self, namespace: &str, key: &str) -> zbus::Result<zbus::zvariant::OwnedValue>;
+    /// Read the variant for a setting identified by namespace and key.
+    ///
+    /// # Errors
+    /// Returns a D-Bus error if the setting cannot be read.
+    fn read(&self, namespace: &str, key: &str) -> zbus::Result<zbus::OwnedVariant>;
 
+    /// Receive changes with the setting namespace, key, and new variant value.
     #[zbus(signal)]
     fn setting_changed(
         &self,
         namespace: String,
         key: String,
-        value: zbus::zvariant::OwnedValue,
+        value: zbus::OwnedVariant,
     ) -> zbus::Result<()>;
 }
 
-/// Unwrap however many variants the portal nested the number in.
-pub fn scheme_from_value(value: &Value<'_>) -> Option<ColorScheme> {
+/// Read the color scheme from a portal value, including nested variants.
+/// Returns `None` for unsupported types or integers outside the `u32` range.
+pub fn scheme_from_value(value: &Variant<'_>) -> Option<ColorScheme> {
     match value {
-        Value::U32(number) => Some(ColorScheme::from_portal(*number)),
-        Value::U8(number) => Some(ColorScheme::from_portal(u32::from(*number))),
-        Value::I32(number) => u32::try_from(*number).ok().map(ColorScheme::from_portal),
-        Value::U64(number) => u32::try_from(*number).ok().map(ColorScheme::from_portal),
-        Value::Value(inner) => scheme_from_value(inner),
+        Variant::U32(number) => Some(ColorScheme::from_portal(*number)),
+        Variant::U8(number) => Some(ColorScheme::from_portal(u32::from(*number))),
+        Variant::I32(number) => u32::try_from(*number).ok().map(ColorScheme::from_portal),
+        Variant::U64(number) => u32::try_from(*number).ok().map(ColorScheme::from_portal),
+        Variant::Variant(inner) => scheme_from_value(inner),
         _ => None,
     }
 }
@@ -63,38 +68,47 @@ pub fn is_color_scheme(namespace: &str, key: &str) -> bool {
 mod tests {
     use super::*;
 
+    /// Parse the standard portal color-scheme values.
     #[test]
     fn a_bare_number_is_read_directly() {
         assert_eq!(
-            scheme_from_value(&Value::U32(1)),
+            scheme_from_value(&Variant::U32(1)),
             Some(ColorScheme::Dark),
             "1 means prefer-dark"
         );
-        assert_eq!(scheme_from_value(&Value::U32(2)), Some(ColorScheme::Light));
-        assert_eq!(scheme_from_value(&Value::U32(0)), Some(ColorScheme::Light));
+        assert_eq!(
+            scheme_from_value(&Variant::U32(2)),
+            Some(ColorScheme::Light)
+        );
+        assert_eq!(
+            scheme_from_value(&Variant::U32(0)),
+            Some(ColorScheme::Light)
+        );
     }
 
+    /// Parse values from portals that wrap the scheme more than once.
     #[test]
     fn nested_variants_are_unwrapped() {
-        let once = Value::Value(Box::new(Value::U32(1)));
+        let once = Variant::Variant(Box::new(Variant::U32(1)));
         assert_eq!(scheme_from_value(&once), Some(ColorScheme::Dark));
-        let twice = Value::Value(Box::new(Value::Value(Box::new(Value::U32(2)))));
+        let twice = Variant::Variant(Box::new(Variant::Variant(Box::new(Variant::U32(2)))));
         assert_eq!(scheme_from_value(&twice), Some(ColorScheme::Light));
     }
 
+    /// Accept nonnegative schemes encoded with other integer widths.
     #[test]
     fn other_integer_widths_still_parse() {
-        assert_eq!(scheme_from_value(&Value::U8(1)), Some(ColorScheme::Dark));
-        assert_eq!(scheme_from_value(&Value::I32(1)), Some(ColorScheme::Dark));
-        assert_eq!(scheme_from_value(&Value::U64(1)), Some(ColorScheme::Dark));
-        // A negative preference is not a portal value we know.
-        assert_eq!(scheme_from_value(&Value::I32(-1)), None);
+        assert_eq!(scheme_from_value(&Variant::U8(1)), Some(ColorScheme::Dark));
+        assert_eq!(scheme_from_value(&Variant::I32(1)), Some(ColorScheme::Dark));
+        assert_eq!(scheme_from_value(&Variant::U64(1)), Some(ColorScheme::Dark));
+        assert_eq!(scheme_from_value(&Variant::I32(-1)), None);
     }
 
+    /// Reject values with a signature that cannot represent a scheme.
     #[test]
     fn nonsense_is_rejected_rather_than_guessed() {
-        assert_eq!(scheme_from_value(&Value::Str("dark".into())), None);
-        assert_eq!(scheme_from_value(&Value::Bool(true)), None);
+        assert_eq!(scheme_from_value(&Variant::Str("dark".into())), None);
+        assert_eq!(scheme_from_value(&Variant::Bool(true)), None);
     }
 
     #[test]
