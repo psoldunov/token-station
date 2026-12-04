@@ -55,7 +55,7 @@ undocumented, and explains what happens when one fails.
 
 ```nix
 # flake.nix inputs: immutable release by default
-token-station.url = "github:psoldunov/token-station/v0.1.0";
+token-station.url = "github:psoldunov/token-station/v0.1.1";
 
 # Optional moving channel, updated whenever your flake.lock is updated.
 token-station-master.url = "github:psoldunov/token-station/master";
@@ -74,12 +74,12 @@ programs.token-station = {
 };
 ```
 
-The release input stays on `v0.1.0`. The optional master input resolves the latest
+The release input stays on `v0.1.1`. The optional master input resolves the latest
 commit on `master` when you add or update it in your lock file and exposes the same
 build as `packages.${system}.master`. Without a lock file, try either channel directly:
 
 ```sh
-nix run github:psoldunov/token-station/v0.1.0 -- status
+nix run github:psoldunov/token-station/v0.1.1 -- status
 nix run github:psoldunov/token-station/master#master -- status
 ```
 

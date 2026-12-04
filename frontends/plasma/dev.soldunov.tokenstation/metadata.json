@@ -18,7 +18,7 @@
         "Id": "dev.soldunov.tokenstation",
         "License": "MIT",
         "Name": "Token Station",
-        "Version": "0.1.0",
+        "Version": "0.1.1",
         "Website": "https://github.com/psoldunov/token-station"
     },
     "Keywords": "Claude;Codex;Tokens;Usage;Quota;AI;",
