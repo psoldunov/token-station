@@ -163,6 +163,7 @@ async fn a_sign_in_on_another_plan_drops_the_restored_backoff() {
 async fn a_reading_saved_under_an_old_plan_name_shows_the_current_one() {
     let (mut saved, server, fixture) = saved_after(usage_ok()).await;
     saved["plan"] = json!("Max 20x");
+    std::fs::remove_file(fixture.credentials_path()).unwrap();
 
     let now = unix_now();
     let snap = restarted_with(saved, &server, &fixture, now).snapshot(now);

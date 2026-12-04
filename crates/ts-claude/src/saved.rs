@@ -9,6 +9,7 @@
 use serde::{Deserialize, Serialize};
 use ts_core::snapshot::{BreakdownRow, Credits, UsageWindow};
 
+use crate::credentials::plan_label_of;
 use crate::provider::Observations;
 use crate::state::{self, LastOutcome, LimitsState, MAX_RETRY_AFTER_SECS};
 
@@ -143,6 +144,12 @@ impl SavedLimits {
         Some(saved.believable_at(now))
     }
 
+    /// `self` cut to what is still believable at `now`, as
+    /// [`SavedLimits::restore`] describes.
+    ///
+    /// The plan label is worked out again from the saved fingerprint, so a
+    /// reading an older daemon saved as "Max 20x" comes back as "Ultra". A
+    /// file with no fingerprint keeps the label it has.
     fn believable_at(self, now: i64) -> SavedLimits {
         let last_endpoint_success_at = self.last_endpoint_success_at.map(|t| t.min(now));
         let reading_is_current = last_endpoint_success_at.is_some_and(|t| is_recent(t, now));
@@ -155,7 +162,12 @@ impl SavedLimits {
                     .collect(),
                 credits: self.credits,
                 breakdown: self.breakdown,
-                plan: self.plan,
+                plan: self.plan.map(|saved| {
+                    self.plan_fingerprint
+                        .as_deref()
+                        .and_then(plan_label_of)
+                        .unwrap_or(saved)
+                }),
                 at: last_endpoint_success_at,
             }
         } else {

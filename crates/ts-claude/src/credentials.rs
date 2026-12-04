@@ -69,6 +69,16 @@ impl Credentials {
     }
 }
 
+/// The plan label for `fingerprint`, one [`Credentials::plan_fingerprint`]
+/// wrote, or `None` when it is not in that shape.
+pub fn plan_label_of(fingerprint: &str) -> Option<String> {
+    let (subscription_type, rate_limit_tier) = fingerprint.split_once('/')?;
+    Some(crate::labels::plan_label(
+        rate_limit_tier,
+        subscription_type,
+    ))
+}
+
 /// Parse one sign-in document, wherever it came from.
 ///
 /// # Errors
