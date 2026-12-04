@@ -49,7 +49,7 @@ async fn success_updates_windows_credits_and_breakdown() {
 
     let snap = provider.snapshot(1_790_596_800);
     assert_eq!(snap.state, ProviderState::Ok);
-    assert_eq!(snap.plan.as_deref(), Some("Max 20x"));
+    assert_eq!(snap.plan.as_deref(), Some("Ultra"));
     assert_eq!(snap.windows.len(), 3);
     assert_eq!(snap.breakdown.len(), 4);
     assert!(!snap.credits.as_ref().unwrap().enabled);

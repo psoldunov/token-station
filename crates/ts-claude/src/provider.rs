@@ -735,23 +735,27 @@ impl Provider for ClaudeProvider {
         )
     }
 
+    /// Takes in one Claude Code statusline `payload` observed at `now`.
+    ///
+    /// A payload that reports any plan window replaces both held statusline
+    /// windows, so one without `five_hour`, as Ultra sends, also drops the
+    /// session window an earlier payload left. One reporting none changes
+    /// nothing. Errors with [`IngestError::Invalid`] when it is not JSON.
     fn ingest(&self, payload: Ingest, now: i64) -> Result<(), IngestError> {
         let Ingest::ClaudeStatusline(json) = payload;
         match statusline::parse(&json, now) {
-            Ok(Some(observation)) => {
+            Ok(Some(observation))
+                if observation.session.is_some() || observation.weekly_all.is_some() =>
+            {
                 let mut obs = self
                     .observations
                     .write()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
-                if let Some(w) = observation.session {
-                    obs.statusline_session = Some(w);
-                }
-                if let Some(w) = observation.weekly_all {
-                    obs.statusline_weekly_all = Some(w);
-                }
+                obs.statusline_session = observation.session;
+                obs.statusline_weekly_all = observation.weekly_all;
                 Ok(())
             }
-            Ok(None) => Ok(()),
+            Ok(_) => Ok(()),
             Err(e) => Err(IngestError::Invalid(e)),
         }
     }

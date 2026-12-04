@@ -33,6 +33,33 @@ async fn ingest_stores_session_and_weekly_and_marks_ok() {
 }
 
 #[tokio::test]
+async fn a_payload_without_five_hour_drops_the_held_session() {
+    let fixture = support::Fixture::new();
+    let provider = ClaudeProvider::with_env(
+        fixture.config(),
+        shared_bundled(),
+        fixture.env("https://unused.example"),
+    );
+    let payload = support::oauth_fixture("statusline_input.json");
+    let mut ultra: serde_json::Value = serde_json::from_str(&payload).unwrap();
+    ultra["rate_limits"]
+        .as_object_mut()
+        .unwrap()
+        .remove("five_hour");
+
+    provider
+        .ingest(Ingest::ClaudeStatusline(payload), 1_790_596_900)
+        .unwrap();
+    provider
+        .ingest(Ingest::ClaudeStatusline(ultra.to_string()), 1_790_596_960)
+        .unwrap();
+
+    let snap = provider.snapshot(1_790_596_960);
+    let ids: Vec<&str> = snap.windows.iter().map(|w| w.id.as_str()).collect();
+    assert_eq!(ids, ["weekly_all"]);
+}
+
+#[tokio::test]
 async fn stale_statusline_does_not_force_ok() {
     let fixture = support::Fixture::new();
     let provider = ClaudeProvider::with_env(

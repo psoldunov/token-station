@@ -244,7 +244,7 @@ pub struct ProviderSnapshot {
     pub state: ProviderState,
     /// User-facing explanation for non-`ok` states.
     pub message: Option<String>,
-    /// Plan label, e.g. "Max 20x", "Pro".
+    /// Plan label, e.g. "Ultra", "Pro".
     pub plan: Option<String>,
     pub windows: Vec<UsageWindow>,
     pub credits: Option<Credits>,

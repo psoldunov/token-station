@@ -190,8 +190,13 @@ pub fn next_limits_refresh(
     Duration::from_secs(secs.unsigned_abs())
 }
 
-/// Pick whichever of an endpoint/statusline observation is newer, apply
-/// rollover, and combine with the endpoint's other windows.
+/// The windows to show at `now`: for the session and the weekly window,
+/// whichever of the `endpoint` and statusline observations is newer, then the
+/// endpoint's other windows, each rolled over once its reset has passed.
+///
+/// An endpoint reading newer than a statusline window that leaves that window
+/// out means the plan has none any more, as Ultra has no session window, so
+/// the statusline one is dropped rather than kept on screen at 0 %.
 pub fn merge_windows(
     endpoint: &[UsageWindow],
     statusline_session: Option<&UsageWindow>,
@@ -201,11 +206,13 @@ pub fn merge_windows(
     let mut out = Vec::new();
     let endpoint_session = endpoint.iter().find(|w| w.id == "session");
     let endpoint_weekly = endpoint.iter().find(|w| w.id == "weekly_all");
+    let endpoint_read_at = endpoint.iter().map(|w| w.observed_at).max();
+    let not_outdated = |w: &&UsageWindow| endpoint_read_at.is_none_or(|at| at <= w.observed_at);
 
-    if let Some(w) = newer(endpoint_session, statusline_session) {
+    if let Some(w) = newer(endpoint_session, statusline_session.filter(not_outdated)) {
         out.push(apply_rollover(w.clone(), now));
     }
-    if let Some(w) = newer(endpoint_weekly, statusline_weekly) {
+    if let Some(w) = newer(endpoint_weekly, statusline_weekly.filter(not_outdated)) {
         out.push(apply_rollover(w.clone(), now));
     }
     for w in endpoint
@@ -623,6 +630,24 @@ mod tests {
         assert_eq!(merged[0].source, "statusline");
         assert_eq!(merged[1].source, "oauth"); // weekly_all: only endpoint available
         assert_eq!(merged[2].id, "weekly_scoped:fable");
+    }
+
+    #[test]
+    fn merge_drops_a_statusline_window_a_newer_endpoint_reading_left_out() {
+        let endpoint = vec![window("weekly_all", 20.0, Some(3000), 300, "oauth")];
+        let older_session = window("session", 15.0, Some(2000), 200, "statusline");
+        let merged = merge_windows(&endpoint, Some(&older_session), None, 500);
+        assert_eq!(
+            merged.iter().map(|w| w.id.as_str()).collect::<Vec<_>>(),
+            ["weekly_all"]
+        );
+
+        let newer_session = window("session", 15.0, Some(2000), 400, "statusline");
+        let merged = merge_windows(&endpoint, Some(&newer_session), None, 500);
+        assert_eq!(merged[0].source, "statusline");
+
+        let merged = merge_windows(&[], Some(&older_session), None, 500);
+        assert_eq!(merged[0].id, "session");
     }
 
     #[test]

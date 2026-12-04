@@ -84,7 +84,7 @@ async fn a_reading_survives_a_restart() {
     let snap = restarted.snapshot(now);
     assert_eq!(snap.state, ProviderState::Ok);
     assert_eq!(snap.message, None);
-    assert_eq!(snap.plan.as_deref(), Some("Max 20x"));
+    assert_eq!(snap.plan.as_deref(), Some("Ultra"));
     assert_eq!(snap.windows.len(), 3);
     assert_eq!(snap.breakdown.len(), 4);
     assert!(snap.updated_at.is_some());
