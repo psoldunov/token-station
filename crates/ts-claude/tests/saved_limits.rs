@@ -84,7 +84,7 @@ async fn a_reading_survives_a_restart() {
     let snap = restarted.snapshot(now);
     assert_eq!(snap.state, ProviderState::Ok);
     assert_eq!(snap.message, None);
-    assert_eq!(snap.plan.as_deref(), Some("Max 20x"));
+    assert_eq!(snap.plan.as_deref(), Some("Ultra"));
     assert_eq!(snap.windows.len(), 3);
     assert_eq!(snap.breakdown.len(), 4);
     assert!(snap.updated_at.is_some());
@@ -157,6 +157,17 @@ async fn a_sign_in_on_another_plan_drops_the_restored_backoff() {
         RefreshOutcome::Failed(_)
     ));
     assert_eq!(requests(&server).await, 2, "the old plan's backoff held");
+}
+
+#[tokio::test]
+async fn a_reading_saved_under_an_old_plan_name_shows_the_current_one() {
+    let (mut saved, server, fixture) = saved_after(usage_ok()).await;
+    saved["plan"] = json!("Max 20x");
+    std::fs::remove_file(fixture.credentials_path()).unwrap();
+
+    let now = unix_now();
+    let snap = restarted_with(saved, &server, &fixture, now).snapshot(now);
+    assert_eq!(snap.plan.as_deref(), Some("Ultra"));
 }
 
 #[tokio::test]

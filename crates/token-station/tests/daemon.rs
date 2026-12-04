@@ -193,13 +193,25 @@ async fn settle_blocking(ready: impl Fn() -> bool) -> bool {
     ready()
 }
 
-/// Let spawned tasks run until `ready`, or give up.
+/// How many yield-and-pause rounds [`settle`] gives spawned work.
+const SETTLE_ROUNDS: u32 = 500;
+
+/// Real time [`settle`] blocks the test thread for after each yield.
+const SETTLE_PAUSE: std::time::Duration = std::time::Duration::from_millis(1);
+
+/// Let spawned tasks run until `ready`, or give up after about half a second.
+///
+/// Each round yields, then blocks the test thread for [`SETTLE_PAUSE`] of real
+/// time. Work that hopped onto tokio's blocking pool, such as the saved-limits
+/// read before the first limits refresh, gets to finish, and a paused clock
+/// stays where the test put it, which `tokio::time::sleep` would not do.
 async fn settle(ready: impl Fn() -> bool) -> bool {
-    for _ in 0..200 {
+    for _ in 0..SETTLE_ROUNDS {
         if ready() {
             return true;
         }
         tokio::task::yield_now().await;
+        std::thread::sleep(SETTLE_PAUSE);
     }
     ready()
 }

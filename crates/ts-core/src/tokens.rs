@@ -5,7 +5,9 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use chrono::{DateTime, Days, NaiveDate, TimeZone, Utc};
+use jiff::civil::Date;
+use jiff::tz::{AmbiguousOffset, TimeZone};
+use jiff::{Timestamp, ToSpan};
 
 use crate::pricing::Pricing;
 use crate::snapshot::{ModelTotals, TokenReport, TokenTotals};
@@ -118,16 +120,15 @@ impl TokenLedger {
     }
 
     /// Aggregate today (local calendar day of `now` in `tz`) and the last 7 local days.
-    pub fn report<Tz: TimeZone>(
-        &self,
-        now: DateTime<Utc>,
-        tz: &Tz,
-        pricing: &Pricing,
-    ) -> TokenReport {
-        let today = now.with_timezone(tz).date_naive();
+    ///
+    /// `now` is the reference instant, `tz` defines the day boundaries and
+    /// `pricing` prices each model. Returns the aggregated [`TokenReport`].
+    #[must_use]
+    pub fn report(&self, now: Timestamp, tz: &TimeZone, pricing: &Pricing) -> TokenReport {
+        let today = tz.to_datetime(now).date();
         let today_start = local_day_start(tz, today);
         let week_start = today
-            .checked_sub_days(Days::new(6))
+            .checked_sub(6.days())
             .map_or(today_start, |d| local_day_start(tz, d));
 
         let today_events = self.events.values().filter(|e| e.timestamp >= today_start);
@@ -159,7 +160,7 @@ impl TokenLedger {
             today: totals(today_events, pricing),
             last7_days: totals(week_events.into_iter(), pricing),
             by_model,
-            updated_at: now.timestamp(),
+            updated_at: now.as_second(),
         }
     }
 }
@@ -189,20 +190,45 @@ fn totals<'a>(events: impl Iterator<Item = &'a TokenEvent>, pricing: &Pricing) -
     })
 }
 
-/// Unix seconds of local midnight starting `date` (earliest instant for DST gaps).
-pub fn local_day_start<Tz: TimeZone>(tz: &Tz, date: NaiveDate) -> i64 {
-    let midnight = date.and_hms_opt(0, 0, 0).unwrap_or_default();
-    tz.from_local_datetime(&midnight)
-        .earliest()
-        .map_or_else(|| midnight.and_utc().timestamp(), |dt| dt.timestamp())
+/// Unix seconds of the first instant of `date` in `tz`.
+///
+/// When midnight does not exist in `tz` (a DST gap), the day starts at the
+/// transition that opened the gap: the first instant whose local date is
+/// `date`, even when the gap began before midnight. If `tz` cannot place the
+/// date at all, midnight UTC is used.
+pub fn local_day_start(tz: &TimeZone, date: Date) -> i64 {
+    let midnight = date.at(0, 0, 0, 0);
+    let ambiguous = tz.to_ambiguous_timestamp(midnight);
+    let start = match ambiguous.offset() {
+        AmbiguousOffset::Gap { after, .. } => after
+            .to_timestamp(midnight)
+            .ok()
+            .and_then(|before_gap| tz.following(before_gap).next())
+            .map(|transition| transition.timestamp()),
+        _ => ambiguous.compatible().ok(),
+    };
+    start
+        .or_else(|| TimeZone::UTC.to_timestamp(midnight).ok())
+        .map_or(0, Timestamp::as_second)
 }
 
 #[cfg(test)]
 mod tests {
-    use chrono::FixedOffset;
+    use jiff::tz;
 
     use super::*;
 
+    /// Builds the `Timestamp` for Unix seconds `seconds`.
+    ///
+    /// # Panics
+    ///
+    /// When `seconds` is outside the range `Timestamp` supports.
+    fn at(seconds: i64) -> Timestamp {
+        Timestamp::from_second(seconds).unwrap()
+    }
+
+    /// Builds a test event from its dedup `key`, Unix-second `ts`, `model`,
+    /// and `input`/`output` counts.
     fn ev(key: &str, ts: i64, model: &str, input: u64, output: u64) -> TokenEvent {
         TokenEvent {
             timestamp: ts,
@@ -216,6 +242,7 @@ mod tests {
         }
     }
 
+    /// Pricing table with the single model `m-a` (1.0 per input, 2.0 per output token).
     fn pricing() -> Pricing {
         Pricing::from_litellm_json(
             r#"{"m-a": {"input_cost_per_token": 1.0, "output_cost_per_token": 2.0}}"#,
@@ -223,37 +250,42 @@ mod tests {
         .unwrap()
     }
 
-    // 2026-09-28 12:00:00 UTC
+    /// 2026-09-28 12:00:00 UTC.
     const NOON: i64 = 1_790_596_800;
 
     #[test]
-    fn dedups_by_key_keeping_larger_total_regardless_of_arrival_order() {
-        // Smaller event arrives first, larger second (across two `with_events` calls).
+    fn dedup_keeps_the_larger_total_when_the_smaller_arrives_first() {
         let smaller_first = TokenLedger::new()
             .with_events([ev("k1", NOON, "m-a", 1, 1), ev("k1", NOON, "m-a", 99, 99)])
             .with_events([ev("k2", NOON, "m-a", 1, 0)]);
         assert_eq!(smaller_first.len(), 2);
-        let r = smaller_first.report(DateTime::from_timestamp(NOON, 0).unwrap(), &Utc, &pricing());
-        assert_eq!(r.today.input, 100); // 99 (larger total) + 1, not the smaller first event
+        let r = smaller_first.report(at(NOON), &TimeZone::UTC, &pricing());
+        assert_eq!(r.today.input, 99 + 1);
         assert_eq!(r.today.requests, 2);
+    }
 
-        // Larger event arrives first, smaller second (single `with_events` call):
-        // the smaller must not overwrite it either.
+    #[test]
+    fn dedup_keeps_the_larger_total_when_it_arrives_first() {
         let larger_first = TokenLedger::new()
             .with_events([ev("k1", NOON, "m-a", 99, 99), ev("k1", NOON, "m-a", 1, 1)]);
         assert_eq!(larger_first.len(), 1);
-        let r2 = larger_first.report(DateTime::from_timestamp(NOON, 0).unwrap(), &Utc, &pricing());
-        assert_eq!(r2.today.input, 99);
+        let r = larger_first.report(at(NOON), &TimeZone::UTC, &pricing());
+        assert_eq!(r.today.input, 99);
     }
 
     #[test]
     fn splits_today_and_week_in_local_time() {
-        let tz = FixedOffset::east_opt(3 * 3600).unwrap(); // UTC+3
-        let now = DateTime::from_timestamp(NOON, 0).unwrap(); // 15:00 local
+        let tz = tz::offset(3).to_time_zone();
+        let now = at(NOON);
         let l = TokenLedger::new().with_events([
             ev("today", NOON - 3600, "m-a", 10, 0),
-            // 20:30 UTC previous day = 23:30 local previous day -> not today
-            ev("yesterday", NOON - 15 * 3600 - 1800, "m-a", 20, 0),
+            ev(
+                "23:30-local-yesterday",
+                NOON - 15 * 3600 - 1800,
+                "m-a",
+                20,
+                0,
+            ),
             ev("six-days", NOON - 6 * 86_400, "m-a", 40, 0),
             ev("eight-days", NOON - 8 * 86_400, "m-a", 80, 0),
         ]);
@@ -264,12 +296,51 @@ mod tests {
     }
 
     #[test]
+    fn day_boundaries_follow_dst_in_new_york() {
+        let ny = TimeZone::get("America/New_York").unwrap();
+        let day = |y, m, d| local_day_start(&ny, jiff::civil::date(y, m, d));
+        assert_eq!(day(2026, 3, 8) - day(2026, 3, 7), 86_400);
+        assert_eq!(day(2026, 3, 9) - day(2026, 3, 8), 23 * 3600);
+        assert_eq!(day(2026, 11, 1) - day(2026, 10, 31), 86_400);
+        assert_eq!(day(2026, 11, 2) - day(2026, 11, 1), 25 * 3600);
+
+        let now = ny
+            .to_timestamp(jiff::civil::date(2026, 3, 8).at(23, 30, 0, 0))
+            .unwrap();
+        let l = TokenLedger::new().with_events([
+            ev("today", now.as_second() - 20 * 3600, "m-a", 1, 0),
+            ev("before", day(2026, 3, 8) - 1, "m-a", 2, 0),
+            ev("week-edge", day(2026, 3, 2), "m-a", 4, 0),
+            ev("too-old", day(2026, 3, 2) - 1, "m-a", 8, 0),
+        ]);
+        let r = l.report(now, &ny, &pricing());
+        assert_eq!(r.today.input, 1);
+        assert_eq!(r.last7_days.input, 7);
+    }
+
+    #[test]
+    fn a_day_whose_midnight_is_skipped_starts_after_the_gap() {
+        let santiago = TimeZone::get("America/Santiago").unwrap();
+        let start = local_day_start(&santiago, jiff::civil::date(2026, 9, 6));
+        let after_gap: Timestamp = "2026-09-06T04:00:00Z".parse().unwrap();
+        assert_eq!(start, after_gap.as_second());
+    }
+
+    #[test]
+    fn a_gap_that_opens_before_midnight_starts_the_day_at_its_transition() {
+        let tz = TimeZone::posix("EST5EDT,M3.2.6/23:30,M11.1.0/2").unwrap();
+        let start = local_day_start(&tz, jiff::civil::date(2026, 3, 15));
+        let transition: Timestamp = "2026-03-15T04:30:00Z".parse().unwrap();
+        assert_eq!(start, transition.as_second());
+    }
+
+    #[test]
     fn prices_and_tracks_unpriced_tokens() {
         let l = TokenLedger::new().with_events([
             ev("a", NOON, "m-a", 3, 1),
             ev("b", NOON, "unknown-model", 5, 5),
         ]);
-        let r = l.report(DateTime::from_timestamp(NOON, 0).unwrap(), &Utc, &pricing());
+        let r = l.report(at(NOON), &TimeZone::UTC, &pricing());
         assert_eq!(r.today.cost_usd, Some(3.0 * 1.0 + 1.0 * 2.0));
         assert_eq!(r.today.unpriced_tokens, 10);
         assert_eq!(r.today.total, 14);
@@ -279,8 +350,7 @@ mod tests {
 
     #[test]
     fn empty_ledger_reports_zero_without_cost() {
-        let r =
-            TokenLedger::new().report(DateTime::from_timestamp(NOON, 0).unwrap(), &Utc, &pricing());
+        let r = TokenLedger::new().report(at(NOON), &TimeZone::UTC, &pricing());
         assert_eq!(r.today, TokenTotals::default());
         assert!(r.by_model.is_empty());
     }

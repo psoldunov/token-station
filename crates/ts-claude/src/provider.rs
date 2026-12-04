@@ -641,9 +641,13 @@ impl Provider for ClaudeProvider {
         *guard = ledger.with_events(events).pruned(cutoff);
     }
 
+    /// What to show for Claude at `now`, built from what the refreshes left
+    /// behind.
+    ///
+    /// It does no IO: `io` is refreshed by `refresh_limits` and
+    /// `refresh_tokens`. The locks are taken in the fixed order the field
+    /// comment on [`ClaudeProvider`] gives, never in another.
     fn snapshot(&self, now: i64) -> ProviderSnapshot {
-        // Fixed lock order (see the field comment on `ClaudeProvider`): never
-        // acquire these in a different order elsewhere.
         let limits = self
             .limits
             .read()
@@ -677,7 +681,6 @@ impl Provider for ClaudeProvider {
             .last_endpoint_success_at
             .is_some_and(|t| now - t < state::RATE_LIMIT_GRACE_SECS);
 
-        // No IO here: `io` is refreshed by `refresh_limits`/`refresh_tokens`.
         let credentials_expired_with_no_data =
             io.credentials_file_exists && !has_window_data && io.credentials_expired;
 
@@ -706,12 +709,13 @@ impl Provider for ClaudeProvider {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if !ledger.is_empty() {
-            let now_dt = chrono::DateTime::from_timestamp(now, 0).unwrap_or_else(chrono::Utc::now);
+            let now_ts =
+                jiff::Timestamp::from_second(now).unwrap_or_else(|_| jiff::Timestamp::now());
             let pricing = self
                 .pricing
                 .read()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            snap.tokens = Some(ledger.report(now_dt, &chrono::Local, &pricing));
+            snap.tokens = Some(ledger.report(now_ts, &jiff::tz::TimeZone::system(), &pricing));
         }
         snap
     }

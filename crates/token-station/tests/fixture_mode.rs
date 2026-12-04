@@ -25,6 +25,7 @@ fn now() -> i64 {
     system_clock()()
 }
 
+/// Verify live fixture countdowns, refresh and in-memory settings over D-Bus.
 #[expect(
     clippy::float_cmp,
     reason = "compares exact literals that never went through arithmetic"
@@ -52,7 +53,7 @@ async fn the_fixture_daemon_serves_live_countdowns() {
     ));
     assert_eq!(
         connection
-            .request_name_with_flags(BUS_NAME, RequestNameFlags::DoNotQueue.into())
+            .request_name_with_flags(BUS_NAME, RequestNameFlags::DO_NOT_QUEUE)
             .await
             .expect("name requested"),
         RequestNameReply::PrimaryOwner
@@ -80,7 +81,6 @@ async fn the_fixture_daemon_serves_live_countdowns() {
     assert_eq!(value["providers"][0]["state"], "ok");
     assert_eq!(value["meter"]["bars"][0]["provider"], "claude");
 
-    // Refresh re-shifts rather than failing.
     proxy
         .refresh()
         .await
@@ -92,7 +92,6 @@ async fn the_fixture_daemon_serves_live_countdowns() {
     assert!(history.iter().all(|(_, p)| (0.0..=100.0).contains(p)));
     assert_eq!(proxy.get_history("claude", "nope", 0).await.unwrap(), "[]");
 
-    // Settings apply in memory only: there is no config file to write.
     proxy
         .set_settings(r#"{"alerts":{"warning_percent":20.0,"critical_percent":30.0}}"#)
         .await

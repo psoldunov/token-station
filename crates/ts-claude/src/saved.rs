@@ -143,6 +143,11 @@ impl SavedLimits {
         Some(saved.believable_at(now))
     }
 
+    /// `self` cut to what is still believable at `now`, as
+    /// [`SavedLimits::restore`] describes.
+    ///
+    /// A reading an older daemon saved under "Max 20x", the plan Claude sells
+    /// as Ultra now, comes back as "Ultra".
     fn believable_at(self, now: i64) -> SavedLimits {
         let last_endpoint_success_at = self.last_endpoint_success_at.map(|t| t.min(now));
         let reading_is_current = last_endpoint_success_at.is_some_and(|t| is_recent(t, now));
@@ -155,7 +160,13 @@ impl SavedLimits {
                     .collect(),
                 credits: self.credits,
                 breakdown: self.breakdown,
-                plan: self.plan,
+                plan: self.plan.map(|plan| {
+                    if plan == "Max 20x" {
+                        "Ultra".to_string()
+                    } else {
+                        plan
+                    }
+                }),
                 at: last_endpoint_success_at,
             }
         } else {
@@ -250,7 +261,7 @@ mod tests {
             version: SAVED_VERSION,
             endpoint_windows: vec![window("session", NOW - 60)],
             statusline_session: Some(window("session", NOW - 30)),
-            plan: Some("Max 20x".to_string()),
+            plan: Some("Ultra".to_string()),
             last_endpoint_success_at: Some(NOW - 60),
             last_attempt_at: Some(NOW - 60),
             backoff_until: Some(NOW + 600),

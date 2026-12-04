@@ -83,11 +83,12 @@ impl RolloutScanner {
                 };
                 let key = (metadata.dev(), metadata.ino());
                 seen.insert(key);
-                if let Some(min) = min_mtime {
-                    if !self.files.contains_key(&key) && !is_recent(&path, min) {
-                        self.skip_file(&path, key, metadata.len());
-                        continue;
-                    }
+                if let Some(min) = min_mtime
+                    && !self.files.contains_key(&key)
+                    && !is_recent(&path, min)
+                {
+                    self.skip_file(&path, key, metadata.len());
+                    continue;
                 }
                 self.scan_file(&path, key, metadata.len(), now, &mut out);
             }

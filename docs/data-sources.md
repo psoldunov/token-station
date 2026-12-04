@@ -23,6 +23,10 @@ Claude Code's `/usage` command makes this same call. The response has a display-
 `seven_day_breakdown` (share per surface). The parser prefers `limits[]` and falls back
 to the keyed windows, so new codenamed keys don't break it.
 
+Ultra, the plan formerly sold as Max 20x, has no 5-hour limit. When a response has no
+`session` entry and no `five_hour` window, Token Station shows no Session row for it.
+The `default_claude_max_20x` tier is labelled "Ultra".
+
 - Credentials: `$CLAUDE_CONFIG_DIR/.credentials.json` or `~/.claude/.credentials.json`.
   The file is read on every poll and is never written, refreshed or logged. The token
   needs the `user:profile` scope; a 403 turns the endpoint off for the rest of the
@@ -73,10 +77,12 @@ to the keyed windows, so new codenamed keys don't break it.
 
 Claude Code pipes JSON to the `statusLine` command. In Pro/Max sessions that JSON
 includes `rate_limits.five_hour` / `seven_day` (`used_percentage`, `resets_at` epoch
-seconds) once the first response has come back. `token-station statusline [--wrap CMD]`
-forwards it to the daemon (`IngestClaudeStatusline`) and passes stdin on to the wrapped
-command, so an existing statusline keeps rendering. For each window, whichever
-observation is newer wins, statusline or endpoint.
+seconds) once the first response has come back; Ultra has no `five_hour`.
+`token-station statusline [--wrap CMD]` forwards it to the daemon
+(`IngestClaudeStatusline`) and passes stdin on to the wrapped command, so an existing
+statusline keeps rendering. For each window, whichever observation is newer wins,
+statusline or endpoint. The Session row shows only while the newest reading from
+either source has one, so a plan that loses its 5-hour limit loses the row.
 
 ### Tokens
 

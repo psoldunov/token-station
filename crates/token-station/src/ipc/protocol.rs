@@ -56,6 +56,10 @@ impl RequestError {
 
 /// Read one line as a JSON-RPC request.
 ///
+/// `line` is parsed in two steps because the spec's distinction falls exactly
+/// between them: a line that is not JSON is a parse error, and JSON that is
+/// not a request is an invalid request.
+///
 /// # Errors
 ///
 /// Returns [`RequestError::Parse`] when the line is not JSON at all and
@@ -63,9 +67,6 @@ impl RequestError {
 /// a missing or non-string `method`, a `jsonrpc` that is not `"2.0"`, or an
 /// `id` that is not a string, a number or null.
 pub fn parse_request(line: &str) -> Result<Request, RequestError> {
-    // Two steps, because the distinction the spec draws is exactly between them:
-    // a line that is not JSON is a parse error, and JSON that is not a request
-    // is an invalid request.
     let value: Value =
         serde_json::from_str(line).map_err(|error| RequestError::Parse(error.to_string()))?;
     let Some(object) = value.as_object() else {
@@ -84,12 +85,12 @@ pub fn parse_request(line: &str) -> Result<Request, RequestError> {
         return Err(RequestError::Invalid("no string method member".into()));
     };
     let id = object.get("id").cloned();
-    if let Some(id) = &id {
-        if !(id.is_string() || id.is_number() || id.is_null()) {
-            return Err(RequestError::Invalid(
-                "id must be a string, a number or null".into(),
-            ));
-        }
+    if let Some(id) = &id
+        && !(id.is_string() || id.is_number() || id.is_null())
+    {
+        return Err(RequestError::Invalid(
+            "id must be a string, a number or null".into(),
+        ));
     }
     Ok(Request {
         id,

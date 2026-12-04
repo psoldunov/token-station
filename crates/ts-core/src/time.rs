@@ -1,6 +1,6 @@
 //! Timestamp helpers for the loosely typed JSON the CLIs emit.
 
-use chrono::DateTime;
+use jiff::Timestamp;
 use serde_json::Value;
 
 /// Epoch values above this are treated as milliseconds.
@@ -24,11 +24,15 @@ pub fn parse_timestamp(value: &Value) -> Option<i64> {
     }
 }
 
-/// Parse an RFC 3339 string or a numeric string.
+/// Unix seconds for `s`, an RFC 3339 timestamp or a numeric epoch string in
+/// seconds or milliseconds; `None` when it is neither.
+///
+/// A fractional RFC 3339 timestamp rounds down to the whole second, before
+/// the epoch too, as chrono's `timestamp()` did.
 pub fn parse_timestamp_str(s: &str) -> Option<i64> {
     let s = s.trim();
-    if let Ok(dt) = DateTime::parse_from_rfc3339(s) {
-        return Some(dt.timestamp());
+    if let Ok(timestamp) = s.parse::<Timestamp>() {
+        return Some(timestamp.as_second() - i64::from(timestamp.subsec_nanosecond() < 0));
     }
     s.parse::<i64>().ok().map(normalize_epoch)
 }
@@ -67,6 +71,10 @@ mod tests {
             Some(1_790_596_800)
         );
         assert_eq!(parse_timestamp(&json!("1790596800")), Some(1_790_596_800));
+        assert_eq!(
+            parse_timestamp(&json!("1969-12-31T23:59:59.500Z")),
+            Some(-1)
+        );
     }
 
     #[test]

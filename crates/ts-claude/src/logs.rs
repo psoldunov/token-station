@@ -34,7 +34,8 @@ pub struct LogScanState {
 /// Scan every `*.jsonl` file under `roots` for new [`TokenEvent`]s, advancing
 /// `state`'s stored offsets. Never panics: unreadable files or malformed lines
 /// are skipped. Keys not seen in this scan (files removed since the last
-/// scan) are pruned so the state never grows unbounded.
+/// scan) are pruned so the state never grows unbounded. A file whose length
+/// still equals its stored offset is not opened at all.
 pub fn scan(roots: &[PathBuf], state: &mut LogScanState, now: i64) -> Vec<TokenEvent> {
     let cutoff = now - MAX_LOOKBACK_SECS;
     let mut events = Vec::new();
@@ -51,10 +52,10 @@ pub fn scan(roots: &[PathBuf], state: &mut LogScanState, now: i64) -> Vec<TokenE
             if is_new && file_mtime(&meta) < cutoff {
                 continue;
             }
-            if let Some(p) = &prior {
-                if meta.len() == p.offset {
-                    continue; // unchanged: skip opening the file entirely
-                }
+            if let Some(p) = &prior
+                && meta.len() == p.offset
+            {
+                continue;
             }
             let Some((mut file_events, new_state)) = scan_file(&path, prior.as_ref()) else {
                 continue;
@@ -145,10 +146,10 @@ fn scan_file(path: &Path, prior: Option<&FileState>) -> Option<(Vec<TokenEvent>,
         let Some(without_newline) = line.strip_suffix(b"\n") else {
             break;
         };
-        if let Ok(text) = std::str::from_utf8(without_newline) {
-            if let Some(event) = parse_line(text) {
-                events.push(event);
-            }
+        if let Ok(text) = std::str::from_utf8(without_newline)
+            && let Some(event) = parse_line(text)
+        {
+            events.push(event);
         }
     }
     Some((

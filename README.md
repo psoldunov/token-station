@@ -178,7 +178,7 @@ app, point `statusLine.command` in `~/.claude/settings.json` at
   StatusNotifierItem host. On GNOME, only the tray fallback needs the AppIndicator
   extension; the native extension works without it.
 - macOS 14 Sonoma or newer, on Apple silicon or Intel.
-- For Claude Code plan limits, Claude Code signed in with a Pro or Max subscription.
+- For Claude Code plan limits, Claude Code signed in with a Pro, Max or Ultra subscription.
   API-key users still get local token counts and cost.
 - For Codex plan limits, the Codex CLI signed in with ChatGPT (`codex login`).
 

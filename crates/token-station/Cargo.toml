@@ -40,7 +40,6 @@ reqwest.workspace = true
 # a Unix socket and ships a menu bar app instead.
 [target.'cfg(not(target_os = "macos"))'.dependencies]
 zbus.workspace = true
-ksni.workspace = true
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 
 [dev-dependencies]

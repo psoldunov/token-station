@@ -7,7 +7,8 @@ use std::sync::RwLock as StdRwLock;
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
-use chrono::{DateTime, Local, Utc};
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
 use tokio::sync::Mutex as TokioMutex;
 use ts_core::config::{CodexConfig, CodexProcessMode};
 use ts_core::discovery::expand_tilde;
@@ -401,6 +402,9 @@ impl Provider for CodexProvider {
         }
     }
 
+    /// What to show for Codex at `now` (Unix seconds): the last limits the
+    /// refreshes cached, plus a token report over the local ledger, with
+    /// days in the system time zone.
     fn snapshot(&self, now: i64) -> ProviderSnapshot {
         let cached = self
             .cached
@@ -417,8 +421,8 @@ impl Provider for CodexProvider {
         let tokens = if ledger.is_empty() {
             None
         } else {
-            let now_dt = DateTime::<Utc>::from_timestamp(now, 0).unwrap_or_else(Utc::now);
-            Some(ledger.report(now_dt, &Local, &pricing))
+            let now_ts = Timestamp::from_second(now).unwrap_or_else(|_| Timestamp::now());
+            Some(ledger.report(now_ts, &TimeZone::system(), &pricing))
         };
         ProviderSnapshot {
             id: ProviderId::Codex,
@@ -435,24 +439,28 @@ impl Provider for CodexProvider {
         }
     }
 
+    /// How long to wait from `now` before the next limits refresh: the
+    /// `default_interval`, held off past a backoff still running, brought
+    /// forward to 30 s after the earliest window reset, and never under 30 s.
+    ///
+    /// Both differences are positive where they are taken (`resume_at > now`,
+    /// `until > 0`), so `unsigned_abs` is exact.
     fn next_limits_refresh(&self, now: i64, default_interval: Duration) -> Duration {
         let info = *self
             .scheduling
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut delay = default_interval;
-        if let Some(resume_at) = info.backoff_resume_at {
-            if resume_at > now {
-                // Guarded by `resume_at > now`, so the difference is positive.
-                delay = delay.max(Duration::from_secs(
-                    resume_at.saturating_sub(now).unsigned_abs(),
-                ));
-            }
+        if let Some(resume_at) = info.backoff_resume_at
+            && resume_at > now
+        {
+            delay = delay.max(Duration::from_secs(
+                resume_at.saturating_sub(now).unsigned_abs(),
+            ));
         }
         if let Some(reset_at) = info.earliest_reset_at {
             let until = reset_at + 30 - now;
             if until > 0 {
-                // Guarded by `until > 0`.
                 delay = delay.min(Duration::from_secs(until.unsigned_abs()));
             }
         }
@@ -769,6 +777,18 @@ impl CodexProvider {
         })
     }
 
+    /// Reads the account's own token counts with `account/usage/read` on the
+    /// app-server session in `inner`, bucketing days in the system time zone
+    /// as of `now` (Unix seconds).
+    ///
+    /// Returns `Ok(None)` when the call fails or its answer has an unknown
+    /// shape: the method is optional, so its absence must not cost the rate
+    /// limits already read.
+    ///
+    /// # Errors
+    ///
+    /// [`StepOutcome::Payload`] with the signed-out payload when the session
+    /// is no longer authenticated.
     async fn fetch_account_tokens(
         &self,
         inner: &mut Inner,
@@ -787,8 +807,8 @@ impl CodexProvider {
             Ok(v) => match serde_json::from_value::<UsageReadResult>(v) {
                 Ok(usage) => Ok(Some(map_account_tokens(
                     &usage,
-                    DateTime::<Utc>::from_timestamp(now, 0).unwrap_or_else(Utc::now),
-                    &Local,
+                    Timestamp::from_second(now).unwrap_or_else(|_| Timestamp::now()),
+                    &TimeZone::system(),
                 ))),
                 Err(e) => {
                     tracing::debug!(error = %e, "account/usage/read response shape unrecognized");

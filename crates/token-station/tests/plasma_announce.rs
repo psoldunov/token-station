@@ -22,16 +22,18 @@ use token_station::paths::Env;
 /// How long to wait for a signal that should already be on the bus.
 const PATIENCE: Duration = Duration::from_secs(5);
 
-/// A listener for every `KPackage` applet signal, as the tray subscribes to them.
+/// Subscribe to the tray's `KPackage` applet signals on the private bus.
+///
+/// # Panics
+/// The private bus must accept the signal match rule.
 async fn kpackage_signals(bus: &common::PrivateBus) -> zbus::MessageStream {
     let connection = bus.connect().await;
     let rule = zbus::MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
         .path(KPACKAGE_PATH)
-        .expect("valid object path")
         .interface(KPACKAGE_INTERFACE)
-        .expect("valid interface name")
-        .build();
+        .build()
+        .expect("valid KPackage match rule");
     zbus::MessageStream::for_match_rule(rule, &connection, None)
         .await
         .expect("match rule accepted")

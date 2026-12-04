@@ -80,7 +80,10 @@ fn snapshot(state: ProviderState) -> Snapshot {
     )
 }
 
-/// Serve `backend` on `bus` under the well-known name.
+/// Serve the backend and its initial snapshot on the private bus.
+///
+/// # Panics
+/// The private bus must accept the daemon object and name.
 async fn serve(
     bus: &common::PrivateBus,
     backend: Arc<dyn Backend>,
@@ -95,7 +98,7 @@ async fn serve(
         token_station::dbus::sink::PropertiesSink::new(connection.clone()),
     ));
     let reply = connection
-        .request_name_with_flags(BUS_NAME, RequestNameFlags::DoNotQueue.into())
+        .request_name_with_flags(BUS_NAME, RequestNameFlags::DO_NOT_QUEUE)
         .await
         .expect("name request answered");
     assert_eq!(reply, RequestNameReply::PrimaryOwner);
@@ -283,6 +286,7 @@ async fn statusline_ingest_validates_size_and_content() {
     assert!(rejected.contains("InvalidArgs"), "{rejected}");
 }
 
+/// Verify that the bus refuses a second owner of the daemon name.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_second_daemon_cannot_take_the_name() {
     let bus = private_bus_or_skip!();
@@ -295,7 +299,7 @@ async fn a_second_daemon_cannot_take_the_name() {
 
     let other = bus.connect().await;
     let reply = other
-        .request_name_with_flags(BUS_NAME, RequestNameFlags::DoNotQueue.into())
+        .request_name_with_flags(BUS_NAME, RequestNameFlags::DO_NOT_QUEUE)
         .await;
     match reply {
         Ok(other) => assert_ne!(other, RequestNameReply::PrimaryOwner),
@@ -304,6 +308,7 @@ async fn a_second_daemon_cannot_take_the_name() {
     }
 }
 
+/// Verify that the daemon exports its public methods and properties at the documented path.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_object_is_served_at_the_documented_path() {
     let bus = private_bus_or_skip!();
@@ -316,9 +321,7 @@ async fn the_object_is_served_at_the_documented_path() {
     let connection = bus.connect().await;
     let introspect = zbus::fdo::IntrospectableProxy::builder(&connection)
         .destination(BUS_NAME)
-        .unwrap()
         .path(OBJECT_PATH)
-        .unwrap()
         .build()
         .await
         .unwrap();

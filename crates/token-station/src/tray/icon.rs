@@ -216,16 +216,6 @@ pub fn render_all(specs: &[BarSpec], scheme: ColorScheme) -> Vec<Pixmap> {
         .collect()
 }
 
-impl From<&Pixmap> for ksni::Icon {
-    fn from(pixmap: &Pixmap) -> ksni::Icon {
-        ksni::Icon {
-            width: i32::try_from(pixmap.size).unwrap_or(i32::MAX),
-            height: i32::try_from(pixmap.size).unwrap_or(i32::MAX),
-            data: pixmap.argb.clone(),
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -258,6 +248,7 @@ mod tests {
             .collect()
     }
 
+    /// Ensure all rendered icon sizes have four bytes per pixel.
     #[test]
     fn every_size_is_square_argb32() {
         let bars = specs(&[(Some(50.0), Level::Normal), (Some(10.0), Level::Normal)]);
@@ -266,9 +257,6 @@ mod tests {
         for (icon, size) in icons.iter().zip(SIZES) {
             assert_eq!(icon.size, size);
             assert_eq!(icon.argb.len(), (size * size * 4) as usize);
-            let converted = ksni::Icon::from(icon);
-            assert_eq!(converted.width, i32::try_from(size).unwrap());
-            assert_eq!(converted.height, i32::try_from(size).unwrap());
         }
     }
 

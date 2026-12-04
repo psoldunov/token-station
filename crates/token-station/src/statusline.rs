@@ -211,8 +211,7 @@ fn read_in_background(mut pipe: std::process::ChildStdout) -> Receiver<Vec<u8>> 
 /// `sleep` running and holding the stdout pipe open.
 fn kill_group(child: &mut Child) {
     if let Ok(pid) = i32::try_from(child.id()) {
-        // A negative pid is the group; the group is the child's own, set by
-        // `process_group(0)`, so nothing outside this command is signalled.
+        // SAFETY: `kill` takes no pointers; a negative pid names the child's own group, set by `process_group(0)`.
         unsafe { libc::kill(-pid, libc::SIGKILL) };
     }
     let _ = child.kill();
@@ -464,6 +463,10 @@ mod tests {
     }
 
     #[cfg(not(target_os = "macos"))]
+    /// Deliver the test payload over the bus at `address`.
+    ///
+    /// # Errors
+    /// Returns a message if the runtime, connection, or D-Bus call fails.
     fn deliver_blocking_with_address(address: &str) -> Result<(), String> {
         use crate::dbus::client;
 
@@ -473,7 +476,6 @@ mod tests {
             .map_err(|e| e.to_string())?;
         runtime.block_on(async {
             let connection = zbus::connection::Builder::address(address)
-                .map_err(|e| e.to_string())?
                 .build()
                 .await
                 .map_err(|e| e.to_string())?;

@@ -12,7 +12,7 @@ version = "0.1.0"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/psoldunov/token-station"
-rust-version = "1.85"
+rust-version = "1.89"
 publish = false
 
 [workspace.lints.clippy]
@@ -25,17 +25,15 @@ ts-codex = { path = "crates/ts-codex" }
 
 anyhow = "1"
 async-trait = "0.1"
-chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
+jiff = { version = "1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-always"] }
 clap = { version = "4", features = ["derive"] }
-ksni = "0.3"
 libc = "0.2"
 # rustls with the ring provider (no aws-lc, no OpenSSL) so the daemon links as a static musl binary.
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-webpki-roots"] }
 # SHA-256 for the macOS Keychain service name. Already in the tree under
 # rustls, so this adds no dependency of its own.
 ring = "0.17"
-notify-rust = { version = "4", default-features = false, features = ["z"] }
-rusqlite = { version = "0.40", features = ["bundled"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
 schemars = "1"
 secrecy = "0.10"
 serde = { version = "1", features = ["derive"] }
@@ -45,7 +43,7 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "ti
 toml = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-zbus = { version = "5", default-features = false, features = ["tokio"] }
+zbus = { version = "6", default-features = false, features = ["proxy", "service", "tokio"] }
 
 # dev
 insta = { version = "1", features = ["json"] }

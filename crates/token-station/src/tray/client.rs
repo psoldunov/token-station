@@ -42,9 +42,7 @@ fn parse(json: &str) -> Option<Box<Snapshot>> {
 async fn fetch(connection: &zbus::Connection) -> Option<Box<Snapshot>> {
     let proxy = zbus::fdo::PropertiesProxy::builder(connection)
         .destination(BUS_NAME)
-        .ok()?
         .path(OBJECT_PATH)
-        .ok()?
         .build()
         .await
         .ok()?;
@@ -62,11 +60,11 @@ async fn fetch(connection: &zbus::Connection) -> Option<Box<Snapshot>> {
 /// activation; if that also fails the tray shows its "not running" state.
 pub async fn initial_snapshot(connection: &zbus::Connection) -> Option<Box<Snapshot>> {
     let proxy = connect(connection).await.ok()?;
-    if !daemon_is_running(connection).await {
-        if let Err(error) = proxy.refresh().await {
-            tracing::info!(%error, "the daemon is not running and could not be activated");
-            return None;
-        }
+    if !daemon_is_running(connection).await
+        && let Err(error) = proxy.refresh().await
+    {
+        tracing::info!(%error, "the daemon is not running and could not be activated");
+        return None;
     }
     fetch(connection).await
 }

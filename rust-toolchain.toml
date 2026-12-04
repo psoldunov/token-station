@@ -1,0 +1,7 @@
+# The Rust the Nix build uses (nixpkgs' rustc). Pinned so rustup users and the
+# macOS CI jobs build and lint with the same clippy as `nix flake check`; move
+# it together with nixpkgs.
+[toolchain]
+channel = "1.97.1"
+profile = "minimal"
+components = ["clippy", "rustfmt"]
