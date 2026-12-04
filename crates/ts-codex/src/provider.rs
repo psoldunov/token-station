@@ -402,6 +402,9 @@ impl Provider for CodexProvider {
         }
     }
 
+    /// What to show for Codex at `now` (Unix seconds): the last limits the
+    /// refreshes cached, plus a token report over the local ledger, with
+    /// days in the system time zone.
     fn snapshot(&self, now: i64) -> ProviderSnapshot {
         let cached = self
             .cached
@@ -774,6 +777,18 @@ impl CodexProvider {
         })
     }
 
+    /// Reads the account's own token counts with `account/usage/read` on the
+    /// app-server session in `inner`, bucketing days in the system time zone
+    /// as of `now` (Unix seconds).
+    ///
+    /// Returns `Ok(None)` when the call fails or its answer has an unknown
+    /// shape: the method is optional, so its absence must not cost the rate
+    /// limits already read.
+    ///
+    /// # Errors
+    ///
+    /// [`StepOutcome::Payload`] with the signed-out payload when the session
+    /// is no longer authenticated.
     async fn fetch_account_tokens(
         &self,
         inner: &mut Inner,

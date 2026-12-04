@@ -24,7 +24,8 @@ pub fn parse_timestamp(value: &Value) -> Option<i64> {
     }
 }
 
-/// Parse an RFC 3339 string or a numeric string.
+/// Unix seconds for `s`, an RFC 3339 timestamp or a numeric epoch string in
+/// seconds or milliseconds; `None` when it is neither.
 pub fn parse_timestamp_str(s: &str) -> Option<i64> {
     let s = s.trim();
     if let Ok(timestamp) = s.parse::<Timestamp>() {

@@ -86,7 +86,7 @@ mod tests {
 
     #[test]
     fn maps_fixture_buckets_against_utc_today() {
-        let now = Timestamp::from_second(1_790_596_800).unwrap(); // 2026-09-28T12:00:00Z
+        let now: Timestamp = "2026-09-28T12:00:00Z".parse().unwrap();
         let mapped = map_account_tokens(&result(), now, &TimeZone::UTC);
         assert_eq!(mapped.today, 1_204_331);
         assert_eq!(

@@ -209,6 +209,10 @@ mod tests {
     use super::*;
 
     /// Builds the `Timestamp` for Unix seconds `seconds`.
+    ///
+    /// # Panics
+    ///
+    /// When `seconds` is outside the range `Timestamp` supports.
     fn at(seconds: i64) -> Timestamp {
         Timestamp::from_second(seconds).unwrap()
     }
@@ -236,27 +240,27 @@ mod tests {
         .unwrap()
     }
 
-    // 2026-09-28 12:00:00 UTC
+    /// 2026-09-28 12:00:00 UTC.
     const NOON: i64 = 1_790_596_800;
 
     #[test]
-    fn dedups_by_key_keeping_larger_total_regardless_of_arrival_order() {
-        // Smaller event arrives first, larger second (across two `with_events` calls).
+    fn dedup_keeps_the_larger_total_when_the_smaller_arrives_first() {
         let smaller_first = TokenLedger::new()
             .with_events([ev("k1", NOON, "m-a", 1, 1), ev("k1", NOON, "m-a", 99, 99)])
             .with_events([ev("k2", NOON, "m-a", 1, 0)]);
         assert_eq!(smaller_first.len(), 2);
         let r = smaller_first.report(at(NOON), &TimeZone::UTC, &pricing());
-        assert_eq!(r.today.input, 100); // 99 (larger total) + 1, not the smaller first event
+        assert_eq!(r.today.input, 99 + 1);
         assert_eq!(r.today.requests, 2);
+    }
 
-        // Larger event arrives first, smaller second (single `with_events` call):
-        // the smaller must not overwrite it either.
+    #[test]
+    fn dedup_keeps_the_larger_total_when_it_arrives_first() {
         let larger_first = TokenLedger::new()
             .with_events([ev("k1", NOON, "m-a", 99, 99), ev("k1", NOON, "m-a", 1, 1)]);
         assert_eq!(larger_first.len(), 1);
-        let r2 = larger_first.report(at(NOON), &TimeZone::UTC, &pricing());
-        assert_eq!(r2.today.input, 99);
+        let r = larger_first.report(at(NOON), &TimeZone::UTC, &pricing());
+        assert_eq!(r.today.input, 99);
     }
 
     #[test]
@@ -265,8 +269,13 @@ mod tests {
         let now = at(NOON);
         let l = TokenLedger::new().with_events([
             ev("today", NOON - 3600, "m-a", 10, 0),
-            // 20:30 UTC previous day = 23:30 local previous day -> not today
-            ev("yesterday", NOON - 15 * 3600 - 1800, "m-a", 20, 0),
+            ev(
+                "23:30-local-yesterday",
+                NOON - 15 * 3600 - 1800,
+                "m-a",
+                20,
+                0,
+            ),
             ev("six-days", NOON - 6 * 86_400, "m-a", 40, 0),
             ev("eight-days", NOON - 8 * 86_400, "m-a", 80, 0),
         ]);
@@ -297,6 +306,14 @@ mod tests {
         let r = l.report(now, &ny, &pricing());
         assert_eq!(r.today.input, 1);
         assert_eq!(r.last7_days.input, 7);
+    }
+
+    #[test]
+    fn a_day_whose_midnight_is_skipped_starts_after_the_gap() {
+        let santiago = TimeZone::get("America/Santiago").unwrap();
+        let start = local_day_start(&santiago, jiff::civil::date(2026, 9, 6));
+        let after_gap: Timestamp = "2026-09-06T04:00:00Z".parse().unwrap();
+        assert_eq!(start, after_gap.as_second());
     }
 
     #[test]

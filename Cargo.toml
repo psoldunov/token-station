@@ -25,7 +25,7 @@ ts-codex = { path = "crates/ts-codex" }
 
 anyhow = "1"
 async-trait = "0.1"
-jiff = { version = "1", default-features = false, features = ["std", "tz-system", "tzdb-bundle-always"] }
+jiff = { version = "1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-always"] }
 clap = { version = "4", features = ["derive"] }
 libc = "0.2"
 # rustls with the ring provider (no aws-lc, no OpenSSL) so the daemon links as a static musl binary.

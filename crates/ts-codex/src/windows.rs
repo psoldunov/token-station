@@ -133,7 +133,8 @@ pub fn map_rate_limit_snapshot(
 /// Windows, credits and plan label for a full `rateLimits/read` result.
 ///
 /// Prefers `rateLimitsByLimitId`; falls back to the single `rateLimits` field
-/// when the map is empty (older servers).
+/// when the map is empty (older servers). The `codex` limit is read first, so
+/// its plan and credits win when several limits carry them.
 pub fn map_rate_limits(
     result: &RateLimitsReadResult,
     observed_at: i64,
@@ -152,7 +153,6 @@ pub fn map_rate_limits(
     {
         entries.push((snapshot.limit_id.as_deref().unwrap_or("codex"), snapshot));
     }
-    // "codex" first so its plan/credits win when several limits carry them.
     entries.sort_by_key(|(key, _)| (*key != "codex", *key));
 
     for (key, snapshot) in entries {
