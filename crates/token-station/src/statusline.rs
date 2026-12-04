@@ -211,8 +211,7 @@ fn read_in_background(mut pipe: std::process::ChildStdout) -> Receiver<Vec<u8>> 
 /// `sleep` running and holding the stdout pipe open.
 fn kill_group(child: &mut Child) {
     if let Ok(pid) = i32::try_from(child.id()) {
-        // A negative pid is the group; the group is the child's own, set by
-        // `process_group(0)`, so nothing outside this command is signalled.
+        // SAFETY: `kill` takes no pointers; a negative pid names the child's own group, set by `process_group(0)`.
         unsafe { libc::kill(-pid, libc::SIGKILL) };
     }
     let _ = child.kill();
