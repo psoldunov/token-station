@@ -64,10 +64,10 @@ impl Listener {
 
 impl Drop for Listener {
     fn drop(&mut self) {
-        if let Err(error) = std::fs::remove_file(&self.socket) {
-            if error.kind() != io::ErrorKind::NotFound {
-                tracing::warn!(%error, socket = %self.socket.display(), "cannot remove the socket");
-            }
+        if let Err(error) = std::fs::remove_file(&self.socket)
+            && error.kind() != io::ErrorKind::NotFound
+        {
+            tracing::warn!(%error, socket = %self.socket.display(), "cannot remove the socket");
         }
     }
 }

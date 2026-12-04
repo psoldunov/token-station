@@ -480,13 +480,13 @@ fn stop_steps(manifest: &Manifest, session: &Session) -> Vec<Step> {
             on_path(systemd::SYSTEMCTL, session.path.as_deref()).as_deref(),
         ));
     }
-    if let Some(uuid) = &manifest.gnome_extension {
-        if let Some(tool) = on_path(gnome::ENABLE_TOOL, session.path.as_deref()) {
-            steps.push(Step::Run {
-                program: tool,
-                args: vec!["disable".into(), uuid.clone()],
-            });
-        }
+    if let Some(uuid) = &manifest.gnome_extension
+        && let Some(tool) = on_path(gnome::ENABLE_TOOL, session.path.as_deref())
+    {
+        steps.push(Step::Run {
+            program: tool,
+            args: vec!["disable".into(), uuid.clone()],
+        });
     }
     steps
 }

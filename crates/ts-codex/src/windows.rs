@@ -147,10 +147,10 @@ pub fn map_rate_limits(
         .iter()
         .map(|(k, v)| (k.as_str(), v))
         .collect();
-    if entries.is_empty() {
-        if let Some(snapshot) = result.rate_limits.as_ref() {
-            entries.push((snapshot.limit_id.as_deref().unwrap_or("codex"), snapshot));
-        }
+    if entries.is_empty()
+        && let Some(snapshot) = result.rate_limits.as_ref()
+    {
+        entries.push((snapshot.limit_id.as_deref().unwrap_or("codex"), snapshot));
     }
     // "codex" first so its plan/credits win when several limits carry them.
     entries.sort_by_key(|(key, _)| (*key != "codex", *key));
@@ -166,10 +166,10 @@ pub fn map_rate_limits(
         if plan.is_none() {
             plan = snapshot.plan_type.as_deref().map(plan_label);
         }
-        if credits.is_none() {
-            if let Some(c) = snapshot.credits.as_ref() {
-                credits = Some(map_credits(c, result.rate_limit_reset_credits.as_ref()));
-            }
+        if credits.is_none()
+            && let Some(c) = snapshot.credits.as_ref()
+        {
+            credits = Some(map_credits(c, result.rate_limit_reset_credits.as_ref()));
         }
     }
     (windows, credits, plan)

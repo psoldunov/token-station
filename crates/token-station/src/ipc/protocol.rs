@@ -84,12 +84,12 @@ pub fn parse_request(line: &str) -> Result<Request, RequestError> {
         return Err(RequestError::Invalid("no string method member".into()));
     };
     let id = object.get("id").cloned();
-    if let Some(id) = &id {
-        if !(id.is_string() || id.is_number() || id.is_null()) {
-            return Err(RequestError::Invalid(
-                "id must be a string, a number or null".into(),
-            ));
-        }
+    if let Some(id) = &id
+        && !(id.is_string() || id.is_number() || id.is_null())
+    {
+        return Err(RequestError::Invalid(
+            "id must be a string, a number or null".into(),
+        ));
     }
     Ok(Request {
         id,

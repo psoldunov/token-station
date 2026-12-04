@@ -435,24 +435,28 @@ impl Provider for CodexProvider {
         }
     }
 
+    /// How long to wait from `now` before the next limits refresh: the
+    /// `default_interval`, held off past a backoff still running, brought
+    /// forward to 30 s after the earliest window reset, and never under 30 s.
+    ///
+    /// Both differences are positive where they are taken (`resume_at > now`,
+    /// `until > 0`), so `unsigned_abs` is exact.
     fn next_limits_refresh(&self, now: i64, default_interval: Duration) -> Duration {
         let info = *self
             .scheduling
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut delay = default_interval;
-        if let Some(resume_at) = info.backoff_resume_at {
-            if resume_at > now {
-                // Guarded by `resume_at > now`, so the difference is positive.
-                delay = delay.max(Duration::from_secs(
-                    resume_at.saturating_sub(now).unsigned_abs(),
-                ));
-            }
+        if let Some(resume_at) = info.backoff_resume_at
+            && resume_at > now
+        {
+            delay = delay.max(Duration::from_secs(
+                resume_at.saturating_sub(now).unsigned_abs(),
+            ));
         }
         if let Some(reset_at) = info.earliest_reset_at {
             let until = reset_at + 30 - now;
             if until > 0 {
-                // Guarded by `until > 0`.
                 delay = delay.min(Duration::from_secs(until.unsigned_abs()));
             }
         }

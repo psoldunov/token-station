@@ -92,13 +92,13 @@ pub fn decide(state: &mut LimitsState, config: &ClaudeConfig, now: i64, force: b
                 .unwrap_or_else(|| "Claude oauth usage endpoint is disabled.".to_string()),
         );
     }
-    if let Some(until) = state.backoff_until {
-        if now < until {
-            return Decision::SoftSkip(format!(
-                "Rate limited by Claude; retrying in {}s.",
-                until - now
-            ));
-        }
+    if let Some(until) = state.backoff_until
+        && now < until
+    {
+        return Decision::SoftSkip(format!(
+            "Rate limited by Claude; retrying in {}s.",
+            until - now
+        ));
     }
     if let Some(last) = state.last_attempt_at {
         let floor = if force {
