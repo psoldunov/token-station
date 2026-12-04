@@ -49,6 +49,7 @@ impl Backend for CountingBackend {
     }
 }
 
+/// Build a snapshot at the given revision and usage without a live reset countdown.
 fn snapshot(revision: u64, percent: f64) -> Snapshot {
     let mut claude = ProviderSnapshot::empty(ProviderId::Claude, ProviderState::Ok);
     claude.windows = vec![ts_core::UsageWindow {
@@ -56,7 +57,7 @@ fn snapshot(revision: u64, percent: f64) -> Snapshot {
         label: "Session".into(),
         kind: ts_core::WindowKind::Session,
         used_percent: percent,
-        resets_at: Some(1_790_613_600),
+        resets_at: None,
         window_minutes: Some(300),
         level: Level::Normal,
         source: "oauth".into(),
@@ -247,6 +248,7 @@ async fn registration(inbox: &mut tokio::sync::mpsc::UnboundedReceiver<String>) 
 type Pixmaps = Vec<(i32, i32, Vec<u8>)>;
 
 type MenuProperties = std::collections::HashMap<String, zbus::wire::OwnedVariant>;
+type MenuPropertyUpdate = (Vec<(i32, MenuProperties)>, Vec<(i32, Vec<String>)>);
 type MenuLayout = (i32, MenuProperties, Vec<zbus::wire::OwnedVariant>);
 
 /// Check the label, separator and commands that the menu proxy reads while offline.
@@ -459,4 +461,107 @@ async fn the_tray_survives_a_watcher_that_disconnects_during_registration() {
 
     let (_restarted, mut inbox) = start_watcher(&bus, true).await;
     assert_eq!(registration(&mut inbox).await, name);
+}
+
+/// Check property, unchanged-menu and layout updates through a private bus.
+///
+/// # Panics
+/// The tray must register and produce the expected signals and revisions.
+#[tokio::test]
+async fn the_tray_emits_only_changed_menu_properties() {
+    let bus = private_bus_or_skip!();
+    let (_watcher, mut inbox) = start_watcher(&bus, true).await;
+    let (daemon, publisher) = serve(&bus, snapshot(1, 34.0)).await;
+    let host = bus.connect().await;
+    let _process = start_tray(&bus);
+    let name = registration(&mut inbox).await;
+    let menu = open_menu(&host, &name).await;
+    let mut changes = menu.receive_all_signals().await.unwrap();
+    let (revision, (_, _, children)) = tray_layout(&menu).await;
+    let row_id = children
+        .into_iter()
+        .map(|child| MenuLayout::try_from(child).unwrap())
+        .find(|(_, props, _)| {
+            props
+                .get("label")
+                .is_some_and(|label| <&str>::try_from(label).unwrap().contains("34%"))
+        })
+        .unwrap()
+        .0;
+
+    assert!(publisher.publish(snapshot(2, 45.0)).await);
+    let signal = next_menu_signal(&mut changes).await;
+    assert_label_update(&signal, row_id);
+    assert_eq!(tray_layout(&menu).await.0, revision);
+
+    let sni = zbus::Proxy::new(
+        &host,
+        name.as_str(),
+        "/StatusNotifierItem",
+        "org.kde.StatusNotifierItem",
+    )
+    .await
+    .unwrap();
+    let mut icons = sni.receive_signal("NewIcon").await.unwrap();
+    let mut same_menu = snapshot(3, 45.0);
+    same_menu.meter.bars[0].percent = Some(64.0);
+    assert!(publisher.publish(same_menu).await);
+    next_menu_signal(&mut icons).await;
+    assert!(
+        tokio::time::timeout(Duration::from_millis(200), changes.next())
+            .await
+            .is_err()
+    );
+    assert_eq!(tray_layout(&menu).await.0, revision);
+
+    daemon.release_name(BUS_NAME).await.unwrap();
+    let signal = next_menu_signal(&mut changes).await;
+    assert_eq!(signal.header().member().unwrap().as_str(), "LayoutUpdated");
+    assert_eq!(
+        signal.body().deserialize::<(u32, i32)>().unwrap(),
+        (revision + 1, 0)
+    );
+    assert_eq!(tray_layout(&menu).await.0, revision + 1);
+}
+
+/// Check that the signal carries only the new usage label for the given row ID.
+///
+/// # Panics
+/// The signal must have the dbusmenu property update shape and the expected payload.
+fn assert_label_update(signal: &zbus::Message, row_id: i32) {
+    assert_eq!(
+        signal.header().member().unwrap().as_str(),
+        "ItemsPropertiesUpdated"
+    );
+    let (updated, removed): MenuPropertyUpdate = signal.body().deserialize().unwrap();
+    assert!(removed.is_empty());
+    assert_eq!(updated.len(), 1);
+    assert_eq!(updated[0].0, row_id);
+    assert_eq!(updated[0].1.len(), 1);
+    assert!(
+        <&str>::try_from(&updated[0].1["label"])
+            .unwrap()
+            .contains("45%")
+    );
+}
+
+/// Return the menu proxy's root layout and revision, requesting only label properties.
+///
+/// # Panics
+/// The menu must reply with a valid layout.
+async fn tray_layout(menu: &zbus::Proxy<'_>) -> (u32, MenuLayout) {
+    menu.call("GetLayout", &(0i32, -1i32, vec!["label"]))
+        .await
+        .unwrap()
+}
+
+/// Return the next message from the supplied signal stream.
+///
+/// # Panics
+/// The stream must yield a signal within five seconds.
+async fn next_menu_signal(signals: &mut zbus::proxy::SignalStream<'_>) -> zbus::Message {
+    tokio::time::timeout(Duration::from_secs(5), signals.next())
+        .await
+        .expect("tray sent a signal")
+        .expect("signal stream still open")
 }
