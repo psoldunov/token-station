@@ -186,10 +186,13 @@ async fn refuse_if_owned(connection: &zbus::Connection) -> anyhow::Result<()> {
     }
 }
 
-/// Ask for the well-known name; refuse to run beside another daemon.
+/// Claim the daemon's well-known name on the given connection.
+///
+/// # Errors
+/// Returns an error if another daemon owns the name or the bus rejects the request.
 async fn claim_name(connection: &zbus::Connection) -> anyhow::Result<()> {
     let reply = connection
-        .request_name_with_flags(BUS_NAME, RequestNameFlags::DoNotQueue.into())
+        .request_name_with_flags(BUS_NAME, RequestNameFlags::DO_NOT_QUEUE)
         .await;
     match reply {
         Ok(RequestNameReply::PrimaryOwner) => Ok(()),

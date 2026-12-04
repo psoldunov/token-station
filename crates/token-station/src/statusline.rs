@@ -464,6 +464,10 @@ mod tests {
     }
 
     #[cfg(not(target_os = "macos"))]
+    /// Deliver the test payload over the bus at `address`.
+    ///
+    /// # Errors
+    /// Returns a message if the runtime, connection, or D-Bus call fails.
     fn deliver_blocking_with_address(address: &str) -> Result<(), String> {
         use crate::dbus::client;
 
@@ -473,7 +477,6 @@ mod tests {
             .map_err(|e| e.to_string())?;
         runtime.block_on(async {
             let connection = zbus::connection::Builder::address(address)
-                .map_err(|e| e.to_string())?
                 .build()
                 .await
                 .map_err(|e| e.to_string())?;

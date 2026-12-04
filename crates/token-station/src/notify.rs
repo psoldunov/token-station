@@ -52,9 +52,13 @@ impl DesktopNotifier {
         DesktopNotifier { connection }
     }
 
+    /// Send the summary and body at the requested urgency and return its notification ID.
+    ///
+    /// # Errors
+    /// Returns the D-Bus error if the notification service cannot accept the call.
     async fn send(&self, summary: &str, body: &str, level: Level) -> zbus::Result<u32> {
         use std::collections::HashMap;
-        use zbus::zvariant::Value;
+        use zbus::Variant;
 
         let proxy = zbus::Proxy::new(
             &self.connection,
@@ -63,9 +67,9 @@ impl DesktopNotifier {
             NOTIFICATIONS_SERVICE,
         )
         .await?;
-        let hints: HashMap<&str, Value<'_>> = HashMap::from([
-            ("urgency", Value::U8(urgency(level))),
-            ("desktop-entry", Value::from(APP_ID)),
+        let hints: HashMap<&str, Variant<'_>> = HashMap::from([
+            ("urgency", Variant::U8(urgency(level))),
+            ("desktop-entry", Variant::from(APP_ID)),
         ]);
         proxy
             .call(

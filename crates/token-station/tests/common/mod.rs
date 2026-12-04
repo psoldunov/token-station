@@ -59,10 +59,12 @@ impl PrivateBus {
         })
     }
 
-    /// A fresh client connection to this bus.
+    /// Open a fresh client connection to the private bus.
+    ///
+    /// # Panics
+    /// The bus address must be valid and the bus must accept connections.
     pub async fn connect(&self) -> zbus::Connection {
         zbus::connection::Builder::address(self.address.as_str())
-            .expect("valid bus address")
             .build()
             .await
             .expect("private bus accepts connections")

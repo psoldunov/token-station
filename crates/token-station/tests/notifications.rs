@@ -17,9 +17,9 @@ use std::time::Duration;
 use futures_util::StreamExt;
 use token_station::notify::{self, DesktopNotifier, NOTIFICATIONS_PATH, NOTIFICATIONS_SERVICE};
 use ts_core::alerts::{Alert, AlertKind};
+use zbus::OwnedVariant;
 use zbus::fdo::{RequestNameFlags, RequestNameReply};
 use zbus::message::Type;
-use zbus::zvariant::OwnedValue;
 
 /// One recorded `Notify` call, in the order the interface declares.
 type Call = (
@@ -29,7 +29,7 @@ type Call = (
     String,
     String,
     Vec<String>,
-    HashMap<String, OwnedValue>,
+    HashMap<String, OwnedVariant>,
     i32,
 );
 
@@ -57,7 +57,10 @@ async fn serve_fake_server(connection: zbus::Connection, calls: Arc<Mutex<Vec<Ca
     }
 }
 
-/// Start the stand-in server and hand back what it collects.
+/// Start the stand-in notification server on the private bus and return its call log.
+///
+/// # Panics
+/// The private bus must accept the notification object and name.
 async fn fake_server(bus: &common::PrivateBus) -> Arc<Mutex<Vec<Call>>> {
     let connection = bus.connect().await;
     connection
@@ -67,7 +70,7 @@ async fn fake_server(bus: &common::PrivateBus) -> Arc<Mutex<Vec<Call>>> {
         .expect("the object path is served");
     assert_eq!(
         connection
-            .request_name_with_flags(NOTIFICATIONS_SERVICE, RequestNameFlags::DoNotQueue.into())
+            .request_name_with_flags(NOTIFICATIONS_SERVICE, RequestNameFlags::DO_NOT_QUEUE)
             .await
             .expect("the name is free on a private bus"),
         RequestNameReply::PrimaryOwner

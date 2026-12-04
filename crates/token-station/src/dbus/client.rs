@@ -6,8 +6,7 @@ use crate::dbus::{BUS_NAME, INTERFACE_NAME, OBJECT_PATH};
 #[zbus::proxy(
     interface = "dev.soldunov.TokenStation1",
     default_service = "dev.soldunov.TokenStation",
-    default_path = "/dev/soldunov/TokenStation",
-    gen_blocking = false
+    default_path = "/dev/soldunov/TokenStation"
 )]
 pub trait TokenStation {
     #[zbus(property)]
@@ -61,7 +60,6 @@ where
     runtime.block_on(async {
         let connection = match bus_address {
             Some(address) => zbus::connection::Builder::address(address)
-                .map_err(|e| e.to_string())?
                 .build()
                 .await
                 .map_err(|e| e.to_string())?,
@@ -81,9 +79,9 @@ where
 /// rejected, or when the proxy cannot be built on `connection`.
 pub async fn connect(connection: &zbus::Connection) -> zbus::Result<TokenStationProxy<'static>> {
     TokenStationProxy::builder(connection)
-        .destination(BUS_NAME)?
-        .path(OBJECT_PATH)?
-        .interface(INTERFACE_NAME)?
+        .destination(BUS_NAME)
+        .path(OBJECT_PATH)
+        .interface(INTERFACE_NAME)
         .build()
         .await
 }
