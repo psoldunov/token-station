@@ -12,7 +12,7 @@ use zbus::proxy::{CacheProperties, OwnerChangedStream};
 use zbus::wire::ObjectPath;
 use zbus::{Connection, Proxy};
 
-use super::dbusmenu::{DbusMenu, MENU_PATH};
+use super::dbusmenu::{DbusMenu, MENU_PATH, MenuChange};
 use super::icon::Pixmap;
 use super::{ITEM_ID, TokenStationTray, menu};
 
@@ -290,7 +290,8 @@ impl TrayService {
         })
     }
 
-    /// Publish the tray's new menu and signal each changed SNI property.
+    /// Publish the supplied tray state and signal changes to the SNI and its menu.
+    /// Returns success once any required signals have been sent.
     ///
     /// # Errors
     /// Returns an error if an interface signal cannot be sent.
@@ -304,8 +305,7 @@ impl TrayService {
         drop(item);
 
         let mut menu = self.menu.get_mut().await;
-        let menu_status_changed = menu.update(tray);
-        let revision = menu.revision();
+        let (menu_change, menu_status_changed) = menu.update(tray);
         drop(menu);
 
         let emitter = self.item.signal_emitter();
@@ -323,7 +323,13 @@ impl TrayService {
         if menu_status_changed {
             self.menu.get().await.status_changed(emitter).await?;
         }
-        DbusMenu::layout_updated(emitter, revision, 0).await
+        match menu_change {
+            MenuChange::Unchanged => Ok(()),
+            MenuChange::Layout(revision) => DbusMenu::layout_updated(emitter, revision, 0).await,
+            MenuChange::Properties { updated, removed } => {
+                DbusMenu::items_properties_updated(emitter, updated, removed).await
+            }
+        }
     }
 
     /// Stop watching and close the exported item's session bus connection.
