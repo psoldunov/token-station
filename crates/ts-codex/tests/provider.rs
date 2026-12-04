@@ -453,7 +453,7 @@ async fn rollout_rate_limits_are_used_as_last_resort() {
         &rollout,
         concat!(
             r#"{"timestamp":"2026-09-28T12:00:00Z","type":"event_msg","payload":{"type":"token_count","info":null,"#,
-            r#""rate_limits":{"limit_id":"codex","plan_type":"pro","primary":{"used_percent":42.0,"window_minutes":10080,"resets_at":1791199753}}}}"#,
+            r#""rate_limits":{"limit_id":"codex","plan_type":"pro","primary":{"used_percent":42.0,"window_minutes":10080,"resets_at":4102444800}}}}"#,
             "\n"
         ),
     )
